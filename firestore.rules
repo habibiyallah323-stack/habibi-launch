@@ -1,0 +1,20 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // VIP Subscribers collection allowing users to save and read their VIP credentials
+    match /vip_subscribers/{subscriberId} {
+      allow read, write: if true;
+    }
+    // Inquiries collection routed to habibiyallah323@gmail.com
+    match /inquiries/{inquiryId} {
+      allow read, write: if true;
+    }
+    // Launch Feature Requests & Community Comments
+    match /app_feature_wishes/{wishId} {
+      allow read, write: if true;
+    }
+    match /{document=**} {
+      allow read, write: if true;
+    }
+  }
+}

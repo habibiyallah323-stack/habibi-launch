@@ -1,0 +1,74 @@
+{
+  "entities": {
+    "vip_subscribers": {
+      "title": "VIP Subscribers & Pass Holders",
+      "description": "Stores registered user emails, names, and generated MH-VIP-XXXX pass codes.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "User email address" },
+        "name": { "type": "string", "description": "User display name" },
+        "vipCode": { "type": "string", "description": "Unique 4-digit MH-VIP code" },
+        "tier": { "type": "string", "description": "Membership tier" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Timestamp created" },
+        "platform": { "type": "string", "description": "Registration platform" },
+        "appUrl": { "type": "string", "description": "Target live application URL" }
+      },
+      "required": ["email", "vipCode"]
+    },
+    "inquiries": {
+      "title": "User and Business Inquiries",
+      "description": "Stores messages, partnership requests, and questions sent to habibiyallah323@gmail.com.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Sender name" },
+        "email": { "type": "string", "description": "Sender email" },
+        "recipientEmail": { "type": "string", "description": "Destination email address (habibiyallah323@gmail.com)" },
+        "category": { "type": "string", "description": "Inquiry category (General, Aloha Partnership, Halal Souq, VIP Support)" },
+        "subject": { "type": "string", "description": "Subject of the inquiry" },
+        "message": { "type": "string", "description": "Detailed inquiry message" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Timestamp created" },
+        "status": { "type": "string", "description": "Status of inquiry (pending, reviewed)" }
+      },
+      "required": ["email", "message", "recipientEmail"]
+    },
+    "app_feature_wishes": {
+      "title": "Launch Feature Requests & Community Comments",
+      "description": "User comments and feature requests for what they want in the app as soon as it launches.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Short title of the feature or suggestion" },
+        "comment": { "type": "string", "description": "Detailed comment/suggestion on what they want in the app" },
+        "authorName": { "type": "string", "description": "Author name" },
+        "authorEmail": { "type": "string", "description": "Author email address (optional for notification)" },
+        "category": { "type": "string", "description": "Category (Spiritual, Prayer, Watch, Community, Kids, etc.)" },
+        "upvotes": { "type": "integer", "description": "Community upvote count" },
+        "urgency": { "type": "string", "description": "Wanted at Launch / Day 1 Priority" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Submission timestamp" }
+      },
+      "required": ["title", "comment"]
+    }
+  },
+  "firestore": {
+    "/vip_subscribers/{subscriberId}": {
+      "entity": "vip_subscribers",
+      "rules": {
+        "read": "true",
+        "write": "true"
+      }
+    },
+    "/inquiries/{inquiryId}": {
+      "entity": "inquiries",
+      "rules": {
+        "read": "true",
+        "write": "true"
+      }
+    },
+    "/app_feature_wishes/{wishId}": {
+      "entity": "app_feature_wishes",
+      "rules": {
+        "read": "true",
+        "write": "true"
+      }
+    }
+  }
+}

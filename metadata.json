@@ -1,0 +1,6 @@
+{
+  "name": "Muslim Deen - Muslim Habibi",
+  "description": "A calming, minimalist landing page and showcase for the Muslim Deen and Muslim Habibi app, featuring prayer times, interactive Qibla guide, Quranic daily reflections, Noor Talk feed, Duas & Hadiths, Halal Market, and VIP access code generator.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
