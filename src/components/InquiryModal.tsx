@@ -23,6 +23,8 @@ import {
   Trash2,
   Reply,
   ArrowRight,
+  Phone,
+  MessageCircle,
 } from 'lucide-react';
 import {
   saveInquiryToFirestore,
@@ -34,6 +36,10 @@ import {
   InquiryRecord,
 } from '../lib/firebase';
 import { sereneAudio } from '../utils/audioPlayer';
+
+export const OFFICIAL_PHONE_NUMBER = '+256 708 515 639';
+export const OFFICIAL_PHONE_DIAL = '+256708515639';
+export const OFFICIAL_WHATSAPP_LINK = 'https://wa.me/256708515639';
 
 interface InquiryModalProps {
   isOpen: boolean;
@@ -257,8 +263,65 @@ export const InquiryModal: React.FC<InquiryModalProps> = ({
           </button>
         </div>
 
+        {/* Direct Contact Bar: Phone, WhatsApp & Mail App launcher */}
+        <div className="relative z-10 grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3 pt-1">
+          {/* Phone / Call */}
+          <a
+            href={`tel:${OFFICIAL_PHONE_DIAL}`}
+            className="flex items-center justify-between p-2 rounded-xl bg-[#10271e] hover:bg-[#18392c] border border-[#234d3a] transition-all group"
+          >
+            <div className="flex items-center gap-2">
+              <div className="w-6 h-6 rounded-lg bg-[#dfb15b]/20 text-[#dfb15b] flex items-center justify-center">
+                <Phone className="w-3.5 h-3.5" />
+              </div>
+              <div>
+                <div className="text-[10px] text-[#8fa89b] font-medium leading-none">Phone Hotline</div>
+                <div className="text-xs font-mono font-bold text-white group-hover:text-[#dfb15b] transition-colors">{OFFICIAL_PHONE_NUMBER}</div>
+              </div>
+            </div>
+            <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#dfb15b]/20 text-[#dfb15b] font-bold">CALL</span>
+          </a>
+
+          {/* WhatsApp Direct */}
+          <a
+            href={OFFICIAL_WHATSAPP_LINK}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-between p-2 rounded-xl bg-[#10271e] hover:bg-[#18392c] border border-[#234d3a] transition-all group"
+          >
+            <div className="flex items-center gap-2">
+              <div className="w-6 h-6 rounded-lg bg-[#25D366]/20 text-[#25D366] flex items-center justify-center">
+                <MessageCircle className="w-3.5 h-3.5" />
+              </div>
+              <div>
+                <div className="text-[10px] text-[#8fa89b] font-medium leading-none">WhatsApp</div>
+                <div className="text-xs font-mono font-bold text-white group-hover:text-[#25D366] transition-colors">{OFFICIAL_PHONE_NUMBER}</div>
+              </div>
+            </div>
+            <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#25D366]/20 text-[#25D366] font-bold">CHAT</span>
+          </a>
+
+          {/* Direct Mailing App Launcher */}
+          <button
+            type="button"
+            onClick={handleOpenEmailClient}
+            className="flex items-center justify-between p-2 rounded-xl bg-[#10271e] hover:bg-[#18392c] border border-[#234d3a] transition-all group cursor-pointer text-left"
+          >
+            <div className="flex items-center gap-2">
+              <div className="w-6 h-6 rounded-lg bg-[#38bdf8]/20 text-[#38bdf8] flex items-center justify-center">
+                <ExternalLink className="w-3.5 h-3.5" />
+              </div>
+              <div>
+                <div className="text-[10px] text-[#8fa89b] font-medium leading-none">Email Client</div>
+                <div className="text-xs font-bold text-[#85e3b3] group-hover:text-white transition-colors">Open Mail App</div>
+              </div>
+            </div>
+            <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#38bdf8]/20 text-[#38bdf8] font-bold">OPEN</span>
+          </button>
+        </div>
+
         {/* Tab Switcher: Send Inquiry vs Received Inbox */}
-        <div className="relative z-10 flex items-center justify-between gap-2 mt-4 p-1 rounded-2xl bg-[#0a1b14] border border-[#1d4132]">
+        <div className="relative z-10 flex items-center justify-between gap-2 mt-3 p-1 rounded-2xl bg-[#0a1b14] border border-[#1d4132]">
           <button
             onClick={() => {
               setActiveTab('send');

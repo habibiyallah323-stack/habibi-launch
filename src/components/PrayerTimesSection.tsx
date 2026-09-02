@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Moon, Sun, Clock, MapPin, Volume2, Bell, Check, Sparkles } from 'lucide-react';
+import { Moon, Sun, Clock, MapPin, Volume2, Bell, Check, Sparkles, Calendar } from 'lucide-react';
 import { CITIES_DATA } from '../data/islamicData';
 import { CityOption } from '../types';
 import { sereneAudio } from '../utils/audioPlayer';
+import { getHijriDate } from '../utils/hijriCalendar';
 
 export const PrayerTimesSection: React.FC = () => {
   const [selectedCity, setSelectedCity] = useState<CityOption>(CITIES_DATA[0]);
@@ -75,9 +76,15 @@ export const PrayerTimesSection: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         {/* Section Header */}
         <div className="text-center max-w-2xl mx-auto mb-10">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#12261e] border border-[#214737] text-xs font-semibold text-[#85e3b3] mb-3">
-            <Clock className="w-3.5 h-3.5" />
-            <span>ASTRONOMICAL ACCURACY</span>
+          <div className="flex flex-wrap items-center justify-center gap-2 mb-3">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#12261e] border border-[#214737] text-xs font-semibold text-[#85e3b3]">
+              <Clock className="w-3.5 h-3.5" />
+              <span>ASTRONOMICAL ACCURACY</span>
+            </div>
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1c382b] border border-[#2e5d47] text-xs font-semibold text-[#dfb15b]">
+              <Moon className="w-3 h-3 text-[#dfb15b]" />
+              <span>{getHijriDate(currentTime).formattedHijri}</span>
+            </div>
           </div>
           <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#f5f8f6] tracking-tight mb-2">
             Prayer Times & Adhan

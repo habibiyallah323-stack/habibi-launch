@@ -1,9 +1,34 @@
 import React, { useState, useEffect } from 'react';
-import { Volume2, VolumeX, Sparkles, ExternalLink, Menu, X, Compass, Moon, Heart, ShoppingBag, Users, Gift, Eye, Mail } from 'lucide-react';
+import { 
+  Volume2, 
+  VolumeX, 
+  Sparkles, 
+  ExternalLink, 
+  Menu, 
+  Compass, 
+  Moon, 
+  Heart, 
+  ShoppingBag, 
+  Users, 
+  Gift, 
+  Eye, 
+  Mail, 
+  Home, 
+  Video, 
+  Clock, 
+  BookOpen, 
+  Palette,
+  Phone
+} from 'lucide-react';
 import { sereneAudio } from '../utils/audioPlayer';
 import { VipPass } from '../types';
+import { APP_PAGES, PageId, MUSLIM_HABIBI_APP_ICON } from '../navigation';
+import { useTheme } from '../context/ThemeContext';
+import { OFFICIAL_PHONE_NUMBER, OFFICIAL_PHONE_DIAL } from './InquiryModal';
 
 interface NavbarProps {
+  currentPage: PageId;
+  onSelectPage: (page: PageId) => void;
   onOpenVipModal: () => void;
   onOpenLiveAppModal: () => void;
   onOpenSidebar: () => void;
@@ -13,6 +38,8 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
+  currentPage,
+  onSelectPage,
   onOpenVipModal,
   onOpenLiveAppModal,
   onOpenSidebar,
@@ -20,6 +47,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenInquiryModal,
   vipPass,
 }) => {
+  const { theme, setIsThemeModalOpen } = useTheme();
   const [scrolled, setScrolled] = useState(false);
   const [isAudioPlaying, setIsAudioPlaying] = useState(false);
 
@@ -36,78 +64,173 @@ export const Navbar: React.FC<NavbarProps> = ({
     setIsAudioPlaying(playing);
   };
 
-  const navLinks = [
-    { label: 'Video Tour', href: '#cinematic-video', icon: Sparkles },
-    { label: 'Wishlist', href: '#launch-wishlist', icon: Sparkles },
-    { label: 'Charity', href: '#firdaws-charity', icon: Heart },
-    { label: 'Calendar', href: '#aloha-calendar-theme', icon: Moon },
-    { label: 'Prayer Times', href: '#prayer-times', icon: Moon },
-    { label: 'Qibla Guide', href: '#qibla-guide', icon: Compass },
-    { label: 'Quran & Duas', href: '#quran-duas', icon: Heart },
-    { label: 'Noor Talk', href: '#noor-talk', icon: Sparkles },
-    { label: 'Halal Souq', href: '#halal-souq', icon: ShoppingBag },
-    { label: 'Ummah', href: '#community-forums', icon: Users },
+  const navItems: Array<{ id: PageId; label: string; icon: any }> = [
+    { id: 'home', label: 'Overview', icon: Home },
+    { id: 'calendar', label: 'Calendar', icon: Moon },
+    { id: 'video', label: 'Video Tour', icon: Video },
+    { id: 'prayer', label: 'Prayers', icon: Clock },
+    { id: 'qibla', label: 'Qibla', icon: Compass },
+    { id: 'quran', label: 'Quran & Hadith', icon: BookOpen },
+    { id: 'souq', label: 'Halal Souq', icon: ShoppingBag },
+    { id: 'community', label: 'Ummah', icon: Users },
+    { id: 'wishlist', label: 'Wishlist', icon: Sparkles },
+    { id: 'charity', label: 'Charity', icon: Heart },
   ];
+
+  const isLight = !theme.isDark;
 
   return (
     <header
       id="main-navbar"
-      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
-        scrolled
-          ? 'bg-[#0b1411]/95 backdrop-blur-md border-b border-[#234235] shadow-lg shadow-black/40 py-2 sm:py-3'
-          : 'bg-[#08120e]/80 backdrop-blur-sm border-b border-[#1c382b]/50 py-2.5 sm:py-4'
+      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 border-b ${
+        isLight
+          ? scrolled
+            ? 'bg-[#F5EFEB]/95 backdrop-blur-xl shadow-md py-2 sm:py-2.5 text-[#0A2540]'
+            : 'bg-[#F5EFEB]/85 backdrop-blur-md py-2.5 sm:py-3.5 text-[#0A2540]'
+          : scrolled
+          ? 'bg-black/85 backdrop-blur-xl shadow-xl shadow-black/50 py-2 sm:py-2.5 text-white'
+          : 'bg-black/60 backdrop-blur-md py-2.5 sm:py-3.5 text-white'
       }`}
+      style={{
+        borderColor: theme.palette.borderSubtle,
+      }}
     >
       <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 flex items-center justify-between gap-1.5 sm:gap-4">
         
-        {/* Brand Logo - Fully compact on mobile to never push right menu */}
-        <a href="#" className="flex items-center gap-2 sm:gap-3 group focus:outline-none flex-shrink-0" id="brand-logo-link">
-          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-[#d4af37] via-[#2d6a4f] to-[#122e23] p-[1.5px] shadow-md shadow-[#d4af37]/20 group-hover:shadow-[#d4af37]/40 transition-all flex-shrink-0">
-            <div className="w-full h-full bg-[#0b1411] rounded-[10px] flex items-center justify-center">
-              <span className="text-base sm:text-xl">🌙</span>
-            </div>
+        {/* Brand Logo - Switches to Home */}
+        <button
+          onClick={() => {
+            sereneAudio.playClickSound();
+            onSelectPage('home');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          className="flex items-center gap-2 sm:gap-3 group focus:outline-none flex-shrink-0 text-left cursor-pointer"
+          id="brand-logo-link"
+        >
+          <div 
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden shadow-lg border border-[#dfb15b]/40 transition-all group-hover:scale-105 flex-shrink-0"
+          >
+            <img 
+              src={MUSLIM_HABIBI_APP_ICON} 
+              alt="Muslim Habibi Logo" 
+              className="w-full h-full object-cover"
+              referrerPolicy="no-referrer"
+            />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-1 sm:gap-1.5">
-              <span className="font-display font-extrabold text-sm sm:text-base lg:text-lg tracking-wide text-[#f5f7f5] group-hover:text-[#d4af37] transition-colors whitespace-nowrap">
+              <span className={`font-display font-black text-sm sm:text-base lg:text-lg tracking-wide transition-colors whitespace-nowrap ${isLight ? 'text-[#0A2540] group-hover:text-[#2563EB]' : 'text-white group-hover:text-[#dfb15b]'}`}>
                 MUSLIM DEEN
               </span>
-              <span className="px-1.5 py-0.5 text-[9px] sm:text-[10px] uppercase font-bold tracking-wider rounded bg-[#2d5a47]/70 text-[#85e3b3] border border-[#3b785d]/50">
+              <span 
+                className="px-1.5 py-0.5 text-[9px] sm:text-[10px] uppercase font-bold tracking-wider rounded border"
+                style={{
+                  backgroundColor: `${theme.palette.secondary}25`,
+                  borderColor: `${theme.palette.secondary}60`,
+                  color: isLight ? '#0A2540' : theme.palette.secondary,
+                }}
+              >
                 Habibi
               </span>
             </div>
-            <p className="hidden sm:block text-[11px] text-[#8fa89b] font-medium tracking-tight truncate">
-              Faith • Serenity • Ummah
+            <p className={`hidden sm:block text-[11px] font-medium tracking-tight truncate ${isLight ? 'text-[#64748B]' : 'text-[#a8c4b7]'}`}>
+              Sanctuary • Technology • Ummah
             </p>
           </div>
-        </a>
+        </button>
 
-        {/* Desktop Nav Links */}
-        <nav className="hidden lg:flex items-center gap-1 bg-[#12241d]/80 px-3 py-1.5 rounded-full border border-[#264a3b]/60 backdrop-blur-sm">
-          {navLinks.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className="px-3 py-1.5 rounded-full text-xs font-medium text-[#c4d6cb] hover:text-[#d4af37] hover:bg-[#1a382c]/80 transition-all flex items-center gap-1.5 whitespace-nowrap"
-            >
-              <link.icon className="w-3.5 h-3.5 text-[#85e3b3]" />
-              {link.label}
-            </a>
-          ))}
+        {/* Desktop Nav Links (Active Page Indicator) */}
+        <nav className={`hidden lg:flex items-center gap-1 px-2 py-1.5 rounded-full border backdrop-blur-md shadow-inner ${isLight ? 'bg-white/90 border-[#0A2540]/10' : 'bg-black/40 border-white/10'}`}>
+          {navItems.map((item) => {
+            const isActive = currentPage === item.id;
+            const Icon = item.icon;
+
+            return (
+              <button
+                key={item.id}
+                onClick={() => {
+                  sereneAudio.playClickSound();
+                  onSelectPage(item.id);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                  isActive
+                    ? isLight
+                      ? 'bg-[#0A2540] text-white font-bold shadow-md'
+                      : 'text-white font-bold border shadow-md'
+                    : isLight
+                    ? 'text-[#475569] hover:text-[#0A2540] hover:bg-[#0A2540]/5'
+                    : 'text-[#c4d6cb] hover:text-white hover:bg-white/10'
+                }`}
+                style={isActive && !isLight ? {
+                  backgroundColor: `${theme.palette.primary}30`,
+                  borderColor: theme.palette.primary,
+                  boxShadow: `0 2px 10px ${theme.palette.primary}35`,
+                } : {}}
+              >
+                <Icon className="w-3.5 h-3.5" style={{ color: isActive ? (isLight ? '#DFB15B' : theme.palette.primary) : (isLight ? '#64748B' : theme.palette.secondary) }} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
         </nav>
 
-        {/* Action Controls - Guaranteed space for Mobile Menu */}
+        {/* Action Controls */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 flex-shrink-0">
           
+          {/* Theme & Glass Studio Trigger Button */}
+          <button
+            id="theme-studio-nav-btn"
+            onClick={() => {
+              sereneAudio.playClickSound();
+              setIsThemeModalOpen(true);
+            }}
+            title="Open Theme & Transparency Studio"
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer shadow-sm group ${
+              isLight
+                ? 'bg-white hover:bg-[#F0EBE2] text-[#0A2540] border-[#0A2540]/15'
+                : 'bg-black/45 hover:bg-black/70 text-white'
+            }`}
+            style={{
+              borderColor: `${theme.palette.primary}60`,
+            }}
+          >
+            <div 
+              className="w-3 h-3 rounded-full border border-current group-hover:scale-125 transition-transform"
+              style={{ backgroundColor: theme.palette.primary }}
+            />
+            <span className="hidden sm:inline font-mono">{theme.shortName}</span>
+            <Palette className="w-3.5 h-3.5" style={{ color: isLight ? '#0A2540' : theme.palette.primary }} />
+          </button>
+
+          {/* Direct Phone Hotline */}
+          <a
+            href={`tel:${OFFICIAL_PHONE_DIAL}`}
+            id="nav-phone-hotline-btn"
+            title={`Call coordination hotline: ${OFFICIAL_PHONE_NUMBER}`}
+            className={`hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-mono font-bold border transition-all ${
+              isLight
+                ? 'bg-white hover:bg-[#F0EBE2] text-[#0A2540] border-[#0A2540]/15'
+                : 'bg-black/40 hover:bg-black/60 text-white border-white/15'
+            }`}
+          >
+            <Phone className="w-3.5 h-3.5 text-[#dfb15b]" />
+            <span>{OFFICIAL_PHONE_NUMBER}</span>
+          </a>
+
           {/* Inquiries / Contact Button */}
           {onOpenInquiryModal && (
             <button
               id="open-inquiries-nav-btn"
               onClick={() => onOpenInquiryModal('General Inquiry')}
               title="Send Inquiry to habibiyallah323@gmail.com"
-              className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl text-xs font-semibold text-[#85e3b3] bg-[#12281e] hover:bg-[#1a382c] border border-[#27533f] transition-all cursor-pointer"
+              className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                isLight
+                  ? 'bg-white hover:bg-[#F0EBE2] text-[#0A2540] border-[#0A2540]/15'
+                  : 'bg-black/40 hover:bg-black/60 text-white border-white/15'
+              }`}
             >
-              <Mail className="w-3.5 h-3.5 text-[#dfb15b]" />
+              <Mail className="w-3.5 h-3.5" style={{ color: theme.palette.secondary }} />
               <span>Inquiries</span>
             </button>
           )}
@@ -118,27 +241,36 @@ export const Navbar: React.FC<NavbarProps> = ({
               id="reopen-splash-btn"
               onClick={onOpenSplash}
               title="View ALOHA Splash Screen"
-              className="hidden md:flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium text-[#dfb15b] bg-[#142e23] hover:bg-[#1c3f30] border border-[#2d5f48] transition-all cursor-pointer"
+              className={`hidden md:flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
+                isLight
+                  ? 'bg-white hover:bg-[#F0EBE2] text-[#0A2540] border-[#0A2540]/15'
+                  : 'bg-black/40 hover:bg-black/60 text-[#dfb15b] border-white/15'
+              }`}
+              style={{ color: isLight ? '#0A2540' : theme.palette.primary }}
             >
               <Eye className="w-3.5 h-3.5" />
               <span>Splash</span>
             </button>
           )}
 
-          {/* Ambient Soundscape Toggle (Desktop/Tablet) */}
+          {/* Ambient Soundscape Toggle */}
           <button
             id="ambient-sound-toggle-btn"
             onClick={toggleSoundscape}
             title={isAudioPlaying ? 'Mute Serene Atmosphere' : 'Play Serene Spiritual Atmosphere'}
             className={`hidden sm:flex p-2 sm:p-2.5 rounded-xl border text-xs items-center gap-1.5 transition-all ${
-              isAudioPlaying
-                ? 'bg-[#1b4332] text-[#85e3b3] border-[#34d399]/40 shadow-sm shadow-[#34d399]/20 animate-pulse'
-                : 'bg-[#11221b]/80 text-[#8fa89b] border-[#224436] hover:text-[#e8eee9] hover:bg-[#193328]'
+              isLight
+                ? isAudioPlaying
+                  ? 'bg-[#0A2540] text-white border-[#0A2540] shadow-md animate-pulse'
+                  : 'bg-white text-[#0A2540] border-[#0A2540]/15 hover:bg-[#F0EBE2]'
+                : isAudioPlaying
+                ? 'bg-black/60 text-white border-white/30 shadow-md animate-pulse'
+                : 'bg-black/40 text-white/70 border-white/15 hover:text-white hover:bg-black/60'
             }`}
           >
             {isAudioPlaying ? (
               <>
-                <Volume2 className="w-4 h-4 text-[#34d399]" />
+                <Volume2 className="w-4 h-4 text-[#C59247]" />
                 <span className="hidden xl:inline text-[11px] font-medium">Serene On</span>
               </>
             ) : (
@@ -149,25 +281,35 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </button>
 
-          {/* Launch Live App Preview Modal (Desktop/Tablet) */}
+          {/* Launch Live App Preview Modal */}
           <button
             id="preview-live-app-btn"
             onClick={onOpenLiveAppModal}
-            className="hidden md:flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium text-[#cde6d8] bg-[#173024] hover:bg-[#1f4030] border border-[#2b5643] transition-all"
+            className={`hidden md:flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
+              isLight
+                ? 'bg-[#0A2540] hover:bg-[#153e68] text-white border-[#0A2540]'
+                : 'bg-black/45 hover:bg-black/65 text-white border-white/15'
+            }`}
           >
             <span>Live App</span>
-            <ExternalLink className="w-3.5 h-3.5 text-[#85e3b3]" />
+            <ExternalLink className="w-3.5 h-3.5 text-[#C59247]" />
           </button>
 
-          {/* VIP Pass CTA - Compact & Non-wrapping */}
+          {/* VIP Pass CTA */}
           <button
             id="claim-vip-pass-nav-btn"
             onClick={onOpenVipModal}
-            className="relative group overflow-hidden px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-bold text-[#0b1411] bg-gradient-to-r from-[#edd382] via-[#d4af37] to-[#c29828] hover:from-[#fce09b] shadow-md shadow-[#d4af37]/30 transition-all flex items-center gap-1 sm:gap-1.5 whitespace-nowrap flex-shrink-0"
+            className="relative group overflow-hidden px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-bold text-white shadow-md transition-all flex items-center gap-1 sm:gap-1.5 whitespace-nowrap flex-shrink-0 cursor-pointer"
+            style={{
+              background: isLight 
+                ? 'linear-gradient(to right, #0A2540, #1E40AF)'
+                : `linear-gradient(to right, ${theme.palette.primary}, ${theme.palette.secondary})`,
+              boxShadow: `0 4px 14px ${theme.palette.primary}40`,
+            }}
           >
-            <Gift className="w-3.5 h-3.5 flex-shrink-0" />
+            <Gift className="w-3.5 h-3.5 flex-shrink-0 text-[#DFB15B]" />
             {vipPass ? (
-              <span className="font-mono tracking-normal font-extrabold text-[11px] sm:text-xs">
+              <span className="font-mono tracking-normal font-extrabold text-[11px] sm:text-xs text-[#DFB15B]">
                 {vipPass.code}
               </span>
             ) : (
@@ -175,15 +317,19 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </button>
 
-          {/* Main Mobile Menu Drawer Trigger - STRICTLY VISIBLE & HIGH CONTRAST */}
+          {/* Main Mobile Menu Drawer Trigger */}
           <button
             id="mobile-nav-toggle-btn"
             onClick={onOpenSidebar}
-            className="lg:hidden flex-shrink-0 p-2 sm:p-2.5 rounded-xl bg-[#153427] border-2 border-[#34d399]/60 text-[#f5f8f6] hover:text-[#dfb15b] hover:bg-[#1f4b39] active:scale-95 transition-all shadow-md shadow-black/50"
+            className={`lg:hidden flex-shrink-0 p-2 sm:p-2.5 rounded-xl border active:scale-95 transition-all shadow-md cursor-pointer ${
+              isLight
+                ? 'bg-white border-[#0A2540]/20 text-[#0A2540] hover:bg-[#F0EBE2]'
+                : 'bg-black/60 border-white/25 text-white hover:text-[#dfb15b] hover:bg-black/80'
+            }`}
             aria-label="Open main menu"
             title="Open Main Menu"
           >
-            <Menu className="w-5 h-5 text-[#f5f8f6]" />
+            <Menu className="w-5 h-5" />
           </button>
         </div>
       </div>

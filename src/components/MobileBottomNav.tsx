@@ -1,25 +1,30 @@
 import React from 'react';
-import { Moon, Compass, Heart, Sparkles, Gift, Menu, ShoppingBag } from 'lucide-react';
+import { Moon, Compass, Heart, Sparkles, Gift, Menu, ShoppingBag, Home, Calendar, Layers } from 'lucide-react';
 import { VipPass } from '../types';
+import { PageId } from '../navigation';
 import { sereneAudio } from '../utils/audioPlayer';
 
 interface MobileBottomNavProps {
+  currentPage: PageId;
+  onSelectPage: (page: PageId) => void;
   onOpenSidebar: () => void;
   onOpenVipModal: () => void;
   vipPass: VipPass | null;
 }
 
 export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
+  currentPage,
+  onSelectPage,
   onOpenSidebar,
   onOpenVipModal,
   vipPass,
 }) => {
-  const navButtons = [
-    { label: 'Prayers', href: '#prayer-times', icon: Moon },
-    { label: 'Qibla', href: '#qibla-guide', icon: Compass },
-    { label: 'Quran', href: '#quran-duas', icon: Heart },
-    { label: 'Noor Talk', href: '#noor-talk', icon: Sparkles },
-    { label: 'Souq', href: '#halal-souq', icon: ShoppingBag },
+  const quickNav: Array<{ id: PageId; label: string; icon: any }> = [
+    { id: 'home', label: 'Home', icon: Home },
+    { id: 'calendar', label: 'Calendar', icon: Calendar },
+    { id: 'prayer', label: 'Prayers', icon: Moon },
+    { id: 'quran', label: 'Quran', icon: Heart },
+    { id: 'souq', label: 'Souq', icon: ShoppingBag },
   ];
 
   return (
@@ -30,25 +35,35 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           sereneAudio.playClickSound();
           onOpenSidebar();
         }}
-        className="flex flex-col items-center justify-center p-1.5 text-[#8fa89b] hover:text-[#e8eee9] transition-colors"
-        title="Open App Drawer"
+        className="flex flex-col items-center justify-center p-1.5 text-[#8fa89b] hover:text-[#e8eee9] transition-colors cursor-pointer"
+        title="All Pages & Hubs"
       >
         <Menu className="w-4 h-4" />
-        <span className="text-[9px] font-medium mt-0.5">Menu</span>
+        <span className="text-[9px] font-medium mt-0.5">Pages</span>
       </button>
 
-      {/* Main Anchor Links */}
-      {navButtons.map((btn) => (
-        <a
-          key={btn.label}
-          href={btn.href}
-          onClick={() => sereneAudio.playClickSound()}
-          className="flex flex-col items-center justify-center p-1.5 text-[#8fa89b] hover:text-[#dfb15b] transition-colors group"
-        >
-          <btn.icon className="w-4 h-4 group-hover:scale-110 transition-transform" />
-          <span className="text-[9px] font-medium mt-0.5">{btn.label}</span>
-        </a>
-      ))}
+      {/* Main Dedicated Page Selectors */}
+      {quickNav.map((item) => {
+        const isActive = currentPage === item.id;
+        const Icon = item.icon;
+
+        return (
+          <button
+            key={item.id}
+            onClick={() => {
+              sereneAudio.playClickSound();
+              onSelectPage(item.id);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className={`flex flex-col items-center justify-center p-1.5 transition-colors cursor-pointer ${
+              isActive ? 'text-[#dfb15b] font-bold' : 'text-[#8fa89b] hover:text-[#dfb15b]'
+            }`}
+          >
+            <Icon className={`w-4 h-4 transition-transform ${isActive ? 'scale-110 text-[#dfb15b]' : ''}`} />
+            <span className="text-[9px] font-medium mt-0.5">{item.label}</span>
+          </button>
+        );
+      })}
 
       {/* VIP / Code Button */}
       <button
@@ -56,14 +71,14 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           sereneAudio.playPrayerChime();
           onOpenVipModal();
         }}
-        className="flex flex-col items-center justify-center p-1.5 text-[#dfb15b] hover:text-[#fce09b] transition-colors"
+        className="flex flex-col items-center justify-center p-1.5 text-[#dfb15b] hover:text-[#fce09b] transition-colors cursor-pointer"
         title="Claim or view VIP pass"
       >
         <div className="relative">
           <Gift className="w-4 h-4" />
           <span className="absolute -top-1 -right-1 w-2 h-2 bg-[#34d399] rounded-full animate-ping" />
         </div>
-        <span className="text-[9px] font-bold mt-0.5">{vipPass ? 'VIP Code' : 'VIP Pass'}</span>
+        <span className="text-[9px] font-bold mt-0.5">{vipPass ? 'VIP' : 'Pass'}</span>
       </button>
     </div>
   );

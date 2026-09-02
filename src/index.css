@@ -2,51 +2,114 @@
 
 @layer base {
   :root {
-    --font-arabic: 'Amiri', 'Scheherazade New', serif;
-    --font-display: 'Cinzel', serif;
-    --font-body: 'Plus Jakarta Sans', sans-serif;
+    --font-arabic: 'Noto Naskh Arabic', 'Amiri', serif;
+    --font-display: 'Outfit', 'Plus Jakarta Sans', sans-serif;
+    --font-serif: 'Playfair Display', Georgia, serif;
+    --font-cinzel: 'Cinzel', 'Playfair Display', Georgia, serif;
+    --font-cormorant: 'Cormorant Garamond', 'Playfair Display', Georgia, serif;
+    --font-montserrat: 'Montserrat', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   }
 }
 
 .font-arabic {
-  font-family: 'Amiri', 'Scheherazade New', serif;
+  font-family: 'Noto Naskh Arabic', 'Amiri', serif;
 }
 
 .font-display {
-  font-family: 'Cinzel', serif;
+  font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif;
 }
 
-.font-body {
-  font-family: 'Plus Jakarta Sans', sans-serif;
+.font-serif {
+  font-family: 'Playfair Display', Georgia, serif;
+}
+
+.font-cinzel {
+  font-family: 'Cinzel', 'Playfair Display', Georgia, serif;
+}
+
+.font-cinzel-decorative {
+  font-family: 'Cinzel Decorative', 'Cinzel', serif;
+}
+
+.font-cormorant {
+  font-family: 'Cormorant Garamond', 'Playfair Display', Georgia, serif;
+}
+
+.font-montserrat {
+  font-family: 'Montserrat', sans-serif;
+}
+
+.font-body,
+.font-sans {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Custom Metallic Gold & Foil Gradients */
+.gold-foil-text {
+  background: linear-gradient(135deg, #FFF1B0 0%, #DFB15B 30%, #F59E0B 60%, #B45309 85%, #DFB15B 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.navy-gold-text {
+  background: linear-gradient(135deg, #0A2540 0%, #153E63 50%, #C59B58 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 
 /* Subtle Islamic geometric pattern overlay */
 .bg-islamic-pattern {
-  background-image: radial-gradient(rgba(212, 175, 55, 0.08) 1px, transparent 1px), radial-gradient(rgba(52, 211, 153, 0.04) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(37, 99, 235, 0.08) 1px, transparent 1px), radial-gradient(rgba(10, 37, 64, 0.04) 1px, transparent 1px);
   background-size: 24px 24px;
   background-position: 0 0, 12px 12px;
 }
 
 .bg-arabesque {
-  background-color: #0b1411;
-  background-image: radial-gradient(#1e3b31 0.75px, transparent 0.75px), radial-gradient(#1e3b31 0.75px, #0b1411 0.75px);
+  background-color: #f5efeb;
+  background-image: radial-gradient(#d5cbbf 0.75px, transparent 0.75px), radial-gradient(#d5cbbf 0.75px, #f5efeb 0.75px);
   background-size: 30px 30px;
   background-position: 0 0, 15px 15px;
 }
 
-/* Custom gold gradient text & borders */
+/* Custom royal blue and cream gradient text & borders */
 .gold-gradient-text {
-  background: linear-gradient(135deg, #fce09b 0%, #d4af37 50%, #aa8010 100%);
+  background: linear-gradient(135deg, #0a2540 0%, #1e40af 50%, #2563eb 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.blue-gradient-text {
+  background: linear-gradient(135deg, #0a2540 0%, #1d4ed8 50%, #3b82f6 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
 .gold-border-glow {
-  box-shadow: 0 0 25px -5px rgba(212, 175, 55, 0.25);
+  box-shadow: 0 0 25px -5px rgba(37, 99, 235, 0.25);
 }
 
 .emerald-glow {
-  box-shadow: 0 0 35px -5px rgba(52, 211, 153, 0.2);
+  box-shadow: 0 0 35px -5px rgba(37, 99, 235, 0.2);
+}
+
+.blue-glow {
+  box-shadow: 0 0 35px -5px rgba(37, 99, 235, 0.3);
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 /* Custom scrollbar */
@@ -56,14 +119,14 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #090f0d;
+  background: #f5efeb;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1e3a2f;
+  background: #cbd5e1;
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #2d5a47;
+  background: #94a3b8;
 }

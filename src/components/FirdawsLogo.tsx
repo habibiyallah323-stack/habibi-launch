@@ -158,8 +158,8 @@ export const FirdawsLogo: React.FC<FirdawsLogoProps> = ({
       <div className="flex flex-col text-left justify-center">
         <div className="relative">
           <h2
-            className={`font-display font-extrabold tracking-tight uppercase leading-none text-xl sm:text-2xl md:text-3xl ${
-              lightMode ? 'text-[#064e3b]' : 'text-[#f5f8f6]'
+            className={`font-cinzel font-black tracking-[0.16em] uppercase leading-none text-xl sm:text-2xl md:text-3xl ${
+              lightMode ? 'text-[#064e3b]' : 'gold-foil-text'
             }`}
           >
             FIRDAWS
@@ -169,14 +169,14 @@ export const FirdawsLogo: React.FC<FirdawsLogoProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 mt-0.5 sm:mt-1">
-          <span className="font-bold text-[9px] sm:text-[11px] md:text-xs tracking-[0.22em] text-[#d4af37] uppercase font-sans">
+          <span className="font-montserrat font-extrabold text-[9px] sm:text-[11px] md:text-xs tracking-[0.25em] text-[#DFB15B] uppercase">
             CHARITY ORGANIZATION
           </span>
         </div>
 
-        <div className="flex items-center gap-1 mt-0.5">
+        <div className="flex items-center gap-1.5 mt-0.5">
           <span className="w-3 h-[1px] bg-[#d4af37]/60" />
-          <span className={`text-[7px] sm:text-[8.5px] md:text-[9.5px] tracking-[0.18em] uppercase font-semibold ${
+          <span className={`text-[7.5px] sm:text-[9px] md:text-[10px] tracking-[0.18em] uppercase font-semibold font-sans ${
             lightMode ? 'text-[#064e3b]/80' : 'text-[#8fa89b]'
           }`}>
             EMPOWERING LIVES, SHAPING FUTURES

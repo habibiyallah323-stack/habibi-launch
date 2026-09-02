@@ -1,11 +1,12 @@
 import React, { useState, useRef } from 'react';
-import { BookOpen, Heart, Sparkles, Play, Pause, Volume2, Share2, Check, RefreshCw, Bookmark, Award } from 'lucide-react';
+import { BookOpen, Heart, Sparkles, Play, Pause, Volume2, Share2, Check, RefreshCw, Bookmark, Award, Sun } from 'lucide-react';
 import { QURAN_REMINDERS, HADITH_COLLECTION, SUPPLICATIONS_LIST } from '../data/islamicData';
 import { QuranAyah, HadithItem, SupplicationItem } from '../types';
 import { sereneAudio } from '../utils/audioPlayer';
+import { DailyWisdom } from './DailyWisdom';
 
 export const QuranHadithDuaSection: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'quran' | 'duas' | 'hadith'>('quran');
+  const [activeTab, setActiveTab] = useState<'wisdom' | 'quran' | 'duas' | 'hadith'>('wisdom');
   const [currentAyahIndex, setCurrentAyahIndex] = useState<number>(0);
   const [isPlayingAudio, setIsPlayingAudio] = useState<boolean>(false);
   const [selectedDuaCategory, setSelectedDuaCategory] = useState<string>('All');
@@ -94,11 +95,23 @@ export const QuranHadithDuaSection: React.FC = () => {
           </p>
 
           {/* Tab Navigation */}
-          <div className="inline-flex p-1 rounded-2xl bg-[#0e1e17] border border-[#214736] mt-4">
+          <div className="inline-flex flex-wrap items-center justify-center p-1 rounded-2xl bg-[#0e1e17] border border-[#214736] mt-4 gap-1">
+            <button
+              id="tab-daily-wisdom"
+              onClick={() => setActiveTab('wisdom')}
+              className={`px-4 sm:px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
+                activeTab === 'wisdom'
+                  ? 'bg-gradient-to-r from-[#0A2540] to-[#1E40AF] text-[#93C5FD] shadow-md border border-[#93C5FD]/40'
+                  : 'text-[#8fa89b] hover:text-[#e8eee9]'
+              }`}
+            >
+              <Sun className="w-4 h-4 text-[#DFB15B]" />
+              <span>Daily Wisdom</span>
+            </button>
             <button
               id="tab-quran-reminders"
               onClick={() => setActiveTab('quran')}
-              className={`px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
+              className={`px-4 sm:px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
                 activeTab === 'quran'
                   ? 'bg-[#1b4332] text-[#85e3b3] shadow-md border border-[#34d399]/40'
                   : 'text-[#8fa89b] hover:text-[#e8eee9]'
@@ -110,7 +123,7 @@ export const QuranHadithDuaSection: React.FC = () => {
             <button
               id="tab-supplications-duas"
               onClick={() => setActiveTab('duas')}
-              className={`px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
+              className={`px-4 sm:px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
                 activeTab === 'duas'
                   ? 'bg-[#1b4332] text-[#85e3b3] shadow-md border border-[#34d399]/40'
                   : 'text-[#8fa89b] hover:text-[#e8eee9]'
@@ -122,7 +135,7 @@ export const QuranHadithDuaSection: React.FC = () => {
             <button
               id="tab-hadith-wisdom"
               onClick={() => setActiveTab('hadith')}
-              className={`px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
+              className={`px-4 sm:px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
                 activeTab === 'hadith'
                   ? 'bg-[#1b4332] text-[#85e3b3] shadow-md border border-[#34d399]/40'
                   : 'text-[#8fa89b] hover:text-[#e8eee9]'
@@ -133,6 +146,13 @@ export const QuranHadithDuaSection: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {/* TAB 0: DAILY WISDOM COMPONENT (BLUE, WHITE & CREAM PALETTE) */}
+        {activeTab === 'wisdom' && (
+          <div className="max-w-4xl mx-auto animate-in fade-in zoom-in-95 duration-300">
+            <DailyWisdom />
+          </div>
+        )}
 
         {/* TAB 1: DAILY QURAN */}
         {activeTab === 'quran' && (

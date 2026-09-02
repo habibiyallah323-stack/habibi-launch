@@ -1,11 +1,42 @@
 import React from 'react';
-import { X, Moon, Compass, Heart, Sparkles, ShoppingBag, Users, Gift, ExternalLink, ShieldCheck, LogIn, Volume2, UserCheck, ChevronRight, Eye, Mail, MessageSquare } from 'lucide-react';
+import { 
+  X, 
+  Moon, 
+  Compass, 
+  Heart, 
+  Sparkles, 
+  ShoppingBag, 
+  Users, 
+  Gift, 
+  ExternalLink, 
+  ShieldCheck, 
+  LogIn, 
+  Volume2, 
+  UserCheck, 
+  ChevronRight, 
+  Eye, 
+  Mail, 
+  MessageSquare, 
+  Home, 
+  Video, 
+  Clock, 
+  BookOpen, 
+  Layers,
+  Palette,
+  Phone,
+  MessageCircle
+} from 'lucide-react';
 import { VipPass } from '../types';
-import { OFFICIAL_INQUIRIES_EMAIL } from '../lib/firebase';
+import { APP_PAGES, PageId, MUSLIM_HABIBI_APP_ICON } from '../navigation';
+import { sereneAudio } from '../utils/audioPlayer';
+import { useTheme } from '../context/ThemeContext';
+import { OFFICIAL_PHONE_NUMBER, OFFICIAL_PHONE_DIAL, OFFICIAL_WHATSAPP_LINK } from './InquiryModal';
 
 interface MobileSidebarProps {
   isOpen: boolean;
   onClose: () => void;
+  currentPage: PageId;
+  onSelectPage: (pageId: PageId) => void;
   onOpenVipModal: () => void;
   onOpenLiveAppModal: () => void;
   onOpenSplash?: () => void;
@@ -16,86 +47,133 @@ interface MobileSidebarProps {
 export const MobileSidebar: React.FC<MobileSidebarProps> = ({
   isOpen,
   onClose,
+  currentPage,
+  onSelectPage,
   onOpenVipModal,
   onOpenLiveAppModal,
   onOpenSplash,
   onOpenInquiryModal,
   vipPass,
 }) => {
+  const { theme, setIsThemeModalOpen } = useTheme();
   if (!isOpen) return null;
 
-  const navItems = [
-    { label: 'Cinematic Video Tour', href: '#cinematic-video', icon: Sparkles, desc: 'Divine light & full voice narration' },
-    { label: 'App Launch Wishlist', href: '#launch-wishlist', icon: Sparkles, desc: 'Post comments & feature requests' },
-    { label: 'Firdaws Charity Org', href: '#firdaws-charity', icon: Heart, desc: 'Official Humanitarian Partner' },
-    { label: 'Islamic Calendar & Theme', href: '#aloha-calendar-theme', icon: Moon, desc: 'Aloha Sanctuary daily dates' },
-    { label: 'Prayer Times & Adhan', href: '#prayer-times', icon: Moon, desc: 'Astronomical solar calculations' },
-    { label: '3D Qibla Compass', href: '#qibla-guide', icon: Compass, desc: 'Kaaba orientation & distance' },
-    { label: 'Daily Quran & Duas', href: '#quran-duas', icon: Heart, desc: 'Ayahs, Hisnul Muslim & Tasbih' },
-    { label: 'Noor Talk Community', href: '#noor-talk', icon: Sparkles, desc: 'Islamic traits & reflections' },
-    { label: 'Halal Souq Artisans', href: '#halal-souq', icon: ShoppingBag, desc: 'Curated lifestyle & essentials' },
-    { label: 'Ummah Knowledge Forum', href: '#community-forums', icon: Users, desc: 'Questions & discussions' },
-  ];
+  const pagesList = Object.values(APP_PAGES);
+
+  const handlePageClick = (pageId: PageId) => {
+    sereneAudio.playClickSound();
+    onSelectPage(pageId);
+    onClose();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   return (
     <div className="fixed inset-0 z-50 lg:hidden">
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/80 backdrop-blur-sm transition-opacity duration-300"
+        className="fixed inset-0 bg-black/80 backdrop-blur-md transition-opacity duration-300"
         onClick={onClose}
       />
 
       {/* Slide-out Drawer from Left */}
-      <div className="fixed inset-y-0 left-0 max-w-[320px] w-full bg-[#08120e] border-r border-[#1e4233] shadow-2xl flex flex-col justify-between z-10 animate-in slide-in-from-left duration-300 text-[#e8eee9]">
+      <div 
+        className="fixed inset-y-0 left-0 max-w-[320px] w-full bg-[#08120e] border-r shadow-2xl flex flex-col justify-between z-10 animate-in slide-in-from-left duration-300 text-white"
+        style={{
+          backgroundColor: theme.palette.bgBase,
+          borderColor: theme.palette.borderSubtle,
+        }}
+      >
         
         {/* Drawer Header */}
-        <div className="p-5 border-b border-[#183629] bg-[#0c1c16] flex items-center justify-between">
+        <div 
+          className="p-4 border-b flex items-center justify-between"
+          style={{
+            backgroundColor: `${theme.palette.bgSurface}ee`,
+            borderColor: theme.palette.borderSubtle,
+          }}
+        >
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#d4af37] via-[#2d6a4f] to-[#122e23] p-[1.5px] shadow-md shadow-[#d4af37]/20">
-              <div className="w-full h-full bg-[#08120e] rounded-[10px] flex items-center justify-center text-xl">
-                🌙
-              </div>
+            <div className="w-10 h-10 rounded-xl overflow-hidden shadow-md border border-[#dfb15b]/40 flex-shrink-0">
+              <img
+                src={MUSLIM_HABIBI_APP_ICON}
+                alt="Muslim Habibi Logo"
+                className="w-full h-full object-cover"
+                referrerPolicy="no-referrer"
+              />
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="font-display font-bold text-sm tracking-wider text-[#f5f8f6]">
+                <span className="font-display font-bold text-sm tracking-wider text-white">
                   MUSLIM DEEN
                 </span>
-                <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#244b39] text-[#85e3b3] font-bold">
+                <span 
+                  className="text-[9px] px-1.5 py-0.5 rounded font-bold"
+                  style={{
+                    backgroundColor: `${theme.palette.secondary}25`,
+                    color: theme.palette.secondary,
+                  }}
+                >
                   Habibi
                 </span>
               </div>
-              <span className="text-[10px] text-[#8fa89b]">Spiritual Companion App</span>
+              <span className="text-[10px] text-white/70">Dedicated Pages Portal</span>
             </div>
           </div>
 
           <button
             onClick={onClose}
-            className="p-1.5 rounded-xl bg-[#142820] hover:bg-[#1f3f31] text-[#8fa89b] hover:text-[#e8eee9] border border-[#244837]"
+            className="p-1.5 rounded-xl bg-black/40 hover:bg-black/60 text-white/70 hover:text-white border border-white/10 cursor-pointer"
             aria-label="Close sidebar"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
+        {/* Theme & Glass Studio Trigger Card */}
+        <div className="px-4 py-2.5 bg-black/30 border-b border-white/10">
+          <button
+            onClick={() => {
+              onClose();
+              setIsThemeModalOpen(true);
+            }}
+            className="w-full p-2.5 rounded-xl bg-black/50 border flex items-center justify-between text-xs font-bold cursor-pointer transition-all"
+            style={{ borderColor: theme.palette.primary }}
+          >
+            <div className="flex items-center gap-2">
+              <Palette className="w-4 h-4" style={{ color: theme.palette.primary }} />
+              <span>Theme: {theme.shortName}</span>
+            </div>
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/10 text-white">
+              Change &rarr;
+            </span>
+          </button>
+        </div>
+
         {/* User / VIP Status Card */}
-        <div className="px-4 py-3 bg-[#0d1f18] border-b border-[#183629]">
+        <div className="px-4 py-3 bg-black/20 border-b border-white/10">
           {vipPass ? (
-            <div className="p-3 rounded-xl bg-gradient-to-r from-[#17382b] to-[#10271e] border border-[#d4af37]/50 flex items-center justify-between">
+            <div className="p-3 rounded-xl bg-black/40 border border-white/20 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-full bg-[#d4af37]/20 border border-[#d4af37] flex items-center justify-center text-xs font-bold text-[#dfb15b]">
+                <div 
+                  className="w-8 h-8 rounded-full border flex items-center justify-center text-xs font-bold"
+                  style={{ 
+                    borderColor: theme.palette.primary,
+                    color: theme.palette.primary,
+                    backgroundColor: `${theme.palette.primary}20` 
+                  }}
+                >
                   VIP
                 </div>
                 <div>
-                  <div className="text-xs font-bold text-[#f5f8f6] truncate max-w-[130px]">
+                  <div className="text-xs font-bold text-white truncate max-w-[130px]">
                     {vipPass.userName}
                   </div>
-                  <div className="text-[10px] font-mono text-[#dfb15b]">
+                  <div className="text-[10px] font-mono" style={{ color: theme.palette.primary }}>
                     {vipPass.code}
                   </div>
                 </div>
               </div>
-              <span className="text-[10px] font-semibold text-[#34d399] px-2 py-0.5 rounded-full bg-[#1b4332] border border-[#34d399]/30">
+              <span className="text-[10px] font-semibold text-[#34d399] px-2 py-0.5 rounded-full bg-black/60 border border-[#34d399]/30">
                 Active
               </span>
             </div>
@@ -105,7 +183,10 @@ export const MobileSidebar: React.FC<MobileSidebarProps> = ({
                 onClose();
                 onOpenVipModal();
               }}
-              className="w-full p-3 rounded-xl bg-gradient-to-r from-[#edd382] via-[#d4af37] to-[#c29828] text-[#0b1411] font-bold text-xs flex items-center justify-between shadow-md shadow-[#d4af37]/20"
+              className="w-full p-3 rounded-xl text-[#060e0a] font-bold text-xs flex items-center justify-between shadow-md cursor-pointer"
+              style={{
+                background: `linear-gradient(to right, ${theme.palette.primary}, ${theme.palette.secondary})`,
+              }}
             >
               <div className="flex items-center gap-2">
                 <Gift className="w-4 h-4" />
@@ -116,29 +197,112 @@ export const MobileSidebar: React.FC<MobileSidebarProps> = ({
           )}
         </div>
 
-        {/* Navigation Items List */}
-        <div className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-          {navItems.map((item) => (
+        {/* Dedicated Pages Navigation List */}
+        <div className="flex-1 overflow-y-auto px-3 py-3 space-y-1">
+          <div className="px-2 py-1 text-[10px] font-mono font-bold text-white/60 uppercase tracking-wider">
+            Select a Dedicated Page
+          </div>
+
+          {pagesList.map((page) => {
+            const isActive = currentPage === page.id;
+            const Icon = page.icon;
+
+            return (
+              <button
+                key={page.id}
+                onClick={() => handlePageClick(page.id)}
+                className={`w-full flex items-center justify-between p-2.5 rounded-xl border transition-all text-left cursor-pointer ${
+                  isActive
+                    ? 'text-white shadow-md font-bold'
+                    : 'hover:bg-white/5 border-transparent text-white/80'
+                }`}
+                style={isActive ? {
+                  backgroundColor: `${theme.palette.primary}25`,
+                  borderColor: theme.palette.primary,
+                } : {}}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div 
+                    className="w-8 h-8 rounded-lg flex items-center justify-center border flex-shrink-0 bg-black/50"
+                    style={{
+                      borderColor: isActive ? theme.palette.primary : 'rgba(255,255,255,0.15)',
+                      color: isActive ? theme.palette.primary : page.color
+                    }}
+                  >
+                    <Icon className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold truncate">
+                      {page.label}
+                    </div>
+                    <div className="text-[10px] text-white/60 truncate">{page.badge}</div>
+                  </div>
+                </div>
+                <ChevronRight className={`w-3.5 h-3.5 flex-shrink-0 ${isActive ? 'text-[#dfb15b]' : 'text-white/40'}`} />
+              </button>
+            );
+          })}
+
+          {/* Direct Phone & WhatsApp Hotline Buttons */}
+          <div className="pt-2 space-y-1.5">
             <a
-              key={item.href}
-              href={item.href}
-              onClick={onClose}
-              className="flex items-center justify-between p-3 rounded-xl hover:bg-[#12261e] border border-transparent hover:border-[#1e4233] transition-all group"
+              href={`tel:${OFFICIAL_PHONE_DIAL}`}
+              className="w-full flex items-center justify-between p-2.5 rounded-xl bg-black/40 hover:bg-black/60 border border-white/10 transition-all text-left group"
             >
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-[#11241c] group-hover:bg-[#193a2c] flex items-center justify-center text-[#85e3b3] border border-[#1e4031] transition-colors">
-                  <item.icon className="w-4 h-4" />
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-black/50 flex items-center justify-center text-[#dfb15b] border border-[#dfb15b]/30">
+                  <Phone className="w-4 h-4 text-[#dfb15b]" />
                 </div>
                 <div>
-                  <div className="text-xs font-semibold text-[#e8eee9] group-hover:text-[#dfb15b] transition-colors">
-                    {item.label}
-                  </div>
-                  <div className="text-[10px] text-[#6a8779]">{item.desc}</div>
+                  <div className="text-xs font-semibold text-white">Direct Phone Hotline</div>
+                  <div className="text-[10px] font-mono text-[#dfb15b] font-bold">{OFFICIAL_PHONE_NUMBER}</div>
                 </div>
               </div>
-              <ChevronRight className="w-3.5 h-3.5 text-[#4a6859] group-hover:text-[#85e3b3] transition-colors" />
+              <span className="text-[9px] px-2 py-0.5 rounded bg-[#dfb15b]/20 text-[#dfb15b] font-bold">CALL</span>
             </a>
-          ))}
+
+            <a
+              href={OFFICIAL_WHATSAPP_LINK}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full flex items-center justify-between p-2.5 rounded-xl bg-black/40 hover:bg-black/60 border border-white/10 transition-all text-left group"
+            >
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-black/50 flex items-center justify-center text-[#25D366] border border-[#25D366]/30">
+                  <MessageCircle className="w-4 h-4 text-[#25D366]" />
+                </div>
+                <div>
+                  <div className="text-xs font-semibold text-white">WhatsApp Chat</div>
+                  <div className="text-[10px] font-mono text-[#86efac]">{OFFICIAL_PHONE_NUMBER}</div>
+                </div>
+              </div>
+              <span className="text-[9px] px-2 py-0.5 rounded bg-[#25D366]/20 text-[#86efac] font-bold">CHAT</span>
+            </a>
+          </div>
+
+          {/* Quick Inquiries / Contact button */}
+          {onOpenInquiryModal && (
+            <button
+              onClick={() => {
+                onClose();
+                onOpenInquiryModal('General Inquiry');
+              }}
+              className="w-full flex items-center justify-between p-2.5 rounded-xl hover:bg-white/5 border border-white/10 transition-all text-left group cursor-pointer mt-1"
+            >
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-black/50 flex items-center justify-center text-[#dfb15b] border border-white/10">
+                  <Mail className="w-4 h-4" style={{ color: theme.palette.primary }} />
+                </div>
+                <div>
+                  <div className="text-xs font-semibold text-white">
+                    Official Inquiries
+                  </div>
+                  <div className="text-[10px] text-white/60">habibiyallah323@gmail.com</div>
+                </div>
+              </div>
+              <ChevronRight className="w-3.5 h-3.5 text-white/40" />
+            </button>
+          )}
 
           {/* Quick Aloha Splash Screen button */}
           {onOpenSplash && (
@@ -147,91 +311,36 @@ export const MobileSidebar: React.FC<MobileSidebarProps> = ({
                 onClose();
                 onOpenSplash();
               }}
-              className="w-full flex items-center justify-between p-3 rounded-xl hover:bg-[#12261e] border border-[#1e4233]/60 transition-all text-left group cursor-pointer"
+              className="w-full flex items-center justify-between p-2.5 rounded-xl hover:bg-white/5 border border-white/10 transition-all text-left group cursor-pointer"
             >
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-[#1a2f26] flex items-center justify-center text-[#dfb15b] border border-[#2e5946]">
-                  <Eye className="w-4 h-4" />
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-black/50 flex items-center justify-center text-[#dfb15b] border border-white/10">
+                  <Eye className="w-4 h-4" style={{ color: theme.palette.primary }} />
                 </div>
                 <div>
-                  <div className="text-xs font-semibold text-[#dfb15b]">
+                  <div className="text-xs font-semibold text-[#dfb15b]" style={{ color: theme.palette.primary }}>
                     ALOHA Splash Screen
                   </div>
-                  <div className="text-[10px] text-[#6a8779]">View opening branding card</div>
+                  <div className="text-[10px] text-white/60">Replay branding intro</div>
                 </div>
               </div>
-              <ChevronRight className="w-3.5 h-3.5 text-[#4a6859]" />
+              <ChevronRight className="w-3.5 h-3.5 text-white/40" />
             </button>
-          )}
-
-          {/* Direct Send Inquiry & Inbox buttons */}
-          {onOpenInquiryModal && (
-            <div className="space-y-1 pt-1">
-              <button
-                onClick={() => {
-                  onClose();
-                  onOpenInquiryModal('General Inquiry', 'send');
-                }}
-                className="w-full flex items-center justify-between p-3 rounded-xl bg-[#142e22]/60 hover:bg-[#1a3d2e] border border-[#2d5f47] transition-all text-left group cursor-pointer"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-[#1a3f2f] flex items-center justify-center text-[#34d399] border border-[#377b5d]">
-                    <Mail className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <div className="text-xs font-semibold text-[#f5f8f6] group-hover:text-[#dfb15b] transition-colors">
-                      Send Inquiry / Contact
-                    </div>
-                    <div className="text-[10px] text-[#85e3b3] font-mono truncate max-w-[160px]">
-                      {OFFICIAL_INQUIRIES_EMAIL}
-                    </div>
-                  </div>
-                </div>
-                <ChevronRight className="w-3.5 h-3.5 text-[#34d399]" />
-              </button>
-
-              <button
-                onClick={() => {
-                  onClose();
-                  onOpenInquiryModal('General Inquiry', 'inbox');
-                }}
-                className="w-full flex items-center justify-between p-2.5 rounded-xl bg-[#0e2118] hover:bg-[#153124] border border-[#1e4735] transition-all text-left group cursor-pointer"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-[#163628] flex items-center justify-center text-[#dfb15b] border border-[#275d43]">
-                    <MessageSquare className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <div className="text-xs font-semibold text-[#dfb15b] transition-colors">
-                      Received Inquiries Inbox
-                    </div>
-                    <div className="text-[10px] text-[#8fa89b]">View all messages & replies</div>
-                  </div>
-                </div>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#1e4a35] text-[#85e3b3] font-mono">
-                  Live
-                </span>
-              </button>
-            </div>
           )}
         </div>
 
-        {/* Bottom Drawer Actions */}
-        <div className="p-4 border-t border-[#183629] bg-[#0c1c16] space-y-2">
+        {/* Drawer Footer Actions */}
+        <div className="p-3 border-t border-white/10 bg-black/40 space-y-2">
           <button
             onClick={() => {
               onClose();
               onOpenLiveAppModal();
             }}
-            className="w-full py-2.5 rounded-xl bg-[#142d21] hover:bg-[#1d4030] border border-[#2b5d47] text-xs font-semibold text-[#85e3b3] flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            className="w-full py-2 px-3 rounded-xl bg-black/60 hover:bg-black/80 text-white border border-white/20 text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer"
           >
-            <ExternalLink className="w-3.5 h-3.5" />
-            <span>Launch Live Netlify App</span>
+            <ExternalLink className="w-3.5 h-3.5" style={{ color: theme.palette.secondary }} />
+            <span>Open Live App Preview</span>
           </button>
-
-          <div className="text-[10px] text-center text-[#6a8779] pt-1">
-            Inquiries: <a href={`mailto:${OFFICIAL_INQUIRIES_EMAIL}`} className="text-[#dfb15b] underline font-mono">{OFFICIAL_INQUIRIES_EMAIL}</a>
-          </div>
         </div>
       </div>
     </div>

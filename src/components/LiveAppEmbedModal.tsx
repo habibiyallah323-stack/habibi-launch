@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, ExternalLink, RefreshCw, Smartphone, Tablet, Monitor, ShieldCheck, Copy, Check } from 'lucide-react';
 import { VipPass } from '../types';
+import { MUSLIM_HABIBI_APP_ICON } from '../navigation';
 
 interface LiveAppEmbedModalProps {
   isOpen: boolean;
@@ -35,8 +36,13 @@ export const LiveAppEmbedModal: React.FC<LiveAppEmbedModalProps> = ({
         {/* Top Control Bar */}
         <div className="p-4 bg-[#0e1d17] border-b border-[#1b3b2d] flex flex-wrap items-center justify-between gap-3 flex-shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-[#193a2c] flex items-center justify-center text-sm border border-[#2d5f49]">
-              🌙
+            <div className="w-9 h-9 rounded-xl overflow-hidden border border-[#dfb15b]/40 shadow-md flex-shrink-0">
+              <img
+                src={MUSLIM_HABIBI_APP_ICON}
+                alt="Muslim Habibi App Icon"
+                className="w-full h-full object-cover"
+                referrerPolicy="no-referrer"
+              />
             </div>
             <div>
               <div className="flex items-center gap-2">
