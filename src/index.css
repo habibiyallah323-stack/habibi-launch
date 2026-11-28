@@ -47,54 +47,36 @@
 
 /* Custom Metallic Gold & Foil Gradients */
 .gold-foil-text {
-  background: linear-gradient(135deg, #FFF1B0 0%, #DFB15B 30%, #F59E0B 60%, #B45309 85%, #DFB15B 100%);
+  background: linear-gradient(135deg, #FFF1B0 0%, #DFB15B 35%, #F59E0B 65%, #D4AF37 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
-.navy-gold-text {
-  background: linear-gradient(135deg, #0A2540 0%, #153E63 50%, #C59B58 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-/* Subtle Islamic geometric pattern overlay */
-.bg-islamic-pattern {
-  background-image: radial-gradient(rgba(37, 99, 235, 0.08) 1px, transparent 1px), radial-gradient(rgba(10, 37, 64, 0.04) 1px, transparent 1px);
-  background-size: 24px 24px;
-  background-position: 0 0, 12px 12px;
-}
-
-.bg-arabesque {
-  background-color: #f5efeb;
-  background-image: radial-gradient(#d5cbbf 0.75px, transparent 0.75px), radial-gradient(#d5cbbf 0.75px, #f5efeb 0.75px);
-  background-size: 30px 30px;
-  background-position: 0 0, 15px 15px;
-}
-
-/* Custom royal blue and cream gradient text & borders */
 .gold-gradient-text {
-  background: linear-gradient(135deg, #0a2540 0%, #1e40af 50%, #2563eb 100%);
+  background: linear-gradient(135deg, #fce09b 0%, #dfb15b 50%, #34d399 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
-.blue-gradient-text {
-  background: linear-gradient(135deg, #0a2540 0%, #1d4ed8 50%, #3b82f6 100%);
+.emerald-gradient-text {
+  background: linear-gradient(135deg, #85e3b3 0%, #34d399 55%, #dfb15b 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
+}
+
+/* Subtle Islamic geometric dot matrix */
+.bg-islamic-pattern {
+  background-image: radial-gradient(rgba(52, 211, 153, 0.08) 1px, transparent 1px), radial-gradient(rgba(223, 177, 91, 0.05) 1px, transparent 1px);
+  background-size: 28px 28px;
+  background-position: 0 0, 14px 14px;
 }
 
 .gold-border-glow {
-  box-shadow: 0 0 25px -5px rgba(37, 99, 235, 0.25);
+  box-shadow: 0 0 25px -5px rgba(223, 177, 91, 0.25);
 }
 
 .emerald-glow {
-  box-shadow: 0 0 35px -5px rgba(37, 99, 235, 0.2);
-}
-
-.blue-glow {
-  box-shadow: 0 0 35px -5px rgba(37, 99, 235, 0.3);
+  box-shadow: 0 0 35px -5px rgba(52, 211, 153, 0.2);
 }
 
 @keyframes fadeIn {
@@ -109,24 +91,24 @@
 }
 
 .animate-fadeIn {
-  animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* Custom scrollbar */
+/* Custom scrollbar in Emerald & Gold */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #f5efeb;
+  background: #08120e;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #214736;
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #2e634c;
 }

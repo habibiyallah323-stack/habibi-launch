@@ -1,9 +1,8 @@
-export type ThemeId = 
-  | 'white-blue-cream'
-  | 'royal-blue-white'
-  | 'cream-sapphire' 
-  | 'midnight-navy-cream' 
-  | 'celestial-sky-white';
+export type ThemeId =
+  | 'emerald-sanctuary'
+  | 'midnight-jade-gold'
+  | 'makkah-obsidian-gold'
+  | 'andalus-olive-gold';
 
 export type TransparencyLevel = 'sheer' | 'crystal' | 'frosted' | 'frameless';
 
@@ -14,156 +13,129 @@ export interface ThemeConfig {
   arabicName: string;
   description: string;
   icon: string;
-  isDark?: boolean;
+  isDark: boolean;
   palette: {
-    primary: string;       // main accent blue/navy
-    secondary: string;     // complementary cream/white
-    highlight: string;     // glowing starlight sapphire
-    bgBase: string;        // main page background
-    bgSurface: string;     // surface card background
-    bgSurfaceGlass: string;// glassmorphic card bg
-    borderSubtle: string;  // border color
-    borderActive: string;  // glowing border color
-    textPrimary: string;   // main title text
-    textSecondary: string; // subtitle text
-    textAccent: string;    // badge / highlight text
-    gradientAccent: string;// button / header gradient
-    ambientOrb1: string;   // glowing ambient orb 1
-    ambientOrb2: string;   // glowing ambient orb 2
-    selectionBg: string;   // text selection
+    primary: string;
+    secondary: string;
+    highlight: string;
+    bgBase: string;
+    bgSurface: string;
+    bgSurfaceGlass: string;
+    borderSubtle: string;
+    borderActive: string;
+    textPrimary: string;
+    textSecondary: string;
+    textAccent: string;
+    gradientAccent: string;
+    ambientOrb1: string;
+    ambientOrb2: string;
+    selectionBg: string;
   };
 }
 
 export const THEME_PRESETS: Record<ThemeId, ThemeConfig> = {
-  'white-blue-cream': {
-    id: 'white-blue-cream',
-    name: 'Royal Blue, Pure White & Cream Sanctuary',
-    shortName: 'Blue & Cream',
-    arabicName: 'الأزرق الملكي والأبيض الكريمي',
-    description: 'Warm cream marble canvas paired with deep royal sapphire blue and pure white card surfaces.',
-    icon: '🏛️',
-    isDark: false,
-    palette: {
-      primary: '#0a2540',
-      secondary: '#eae2d5',
-      highlight: '#2563eb',
-      bgBase: '#f5efeb',
-      bgSurface: '#ffffff',
-      bgSurfaceGlass: 'rgba(255, 255, 255, 0.94)',
-      borderSubtle: 'rgba(10, 37, 64, 0.12)',
-      borderActive: 'rgba(37, 99, 235, 0.65)',
-      textPrimary: '#0a2540',
-      textSecondary: '#475569',
-      textAccent: '#1d4ed8',
-      gradientAccent: 'from-[#0a2540] via-[#1e40af] to-[#3b82f6]',
-      ambientOrb1: 'rgba(37, 99, 235, 0.12)',
-      ambientOrb2: 'rgba(234, 226, 213, 0.45)',
-      selectionBg: '#dbeafe',
-    },
-  },
-  'royal-blue-white': {
-    id: 'royal-blue-white',
-    name: 'Royal Sapphire & White Marble',
-    shortName: 'Sapphire & White',
-    arabicName: 'الياقوت الأزرق ورخام أبيض',
-    description: 'Crisp Mediterranean royal sapphire blue paired with pure white marble and soft cream accents.',
-    icon: '💎',
+  'emerald-sanctuary': {
+    id: 'emerald-sanctuary',
+    name: 'Emerald Sanctuary & Warm Gold',
+    shortName: 'Emerald & Gold',
+    arabicName: 'الزمرد الهادئ والذهب الدافئ',
+    description: 'The original deep emerald night canvas paired with luminous jade accents and warm calligraphic gold.',
+    icon: '🕌',
     isDark: true,
     palette: {
-      primary: '#3b82f6',
-      secondary: '#ffffff',
-      highlight: '#60a5fa',
-      bgBase: '#060f1e',
-      bgSurface: '#0c1b33',
-      bgSurfaceGlass: 'rgba(12, 27, 51, 0.65)',
-      borderSubtle: 'rgba(96, 165, 250, 0.25)',
-      borderActive: 'rgba(255, 255, 255, 0.85)',
-      textPrimary: '#ffffff',
-      textSecondary: '#cbd5e1',
-      textAccent: '#38bdf8',
-      gradientAccent: 'from-[#1d4ed8] via-[#3b82f6] to-[#ffffff]',
-      ambientOrb1: 'rgba(59, 130, 246, 0.25)',
-      ambientOrb2: 'rgba(255, 255, 255, 0.18)',
-      selectionBg: '#1e3a8a',
+      primary: '#34d399',
+      secondary: '#dfb15b',
+      highlight: '#85e3b3',
+      bgBase: '#091310',
+      bgSurface: '#0e1e17',
+      bgSurfaceGlass: 'rgba(14, 30, 23, 0.85)',
+      borderSubtle: '#1a352a',
+      borderActive: 'rgba(52, 211, 153, 0.55)',
+      textPrimary: '#f5f8f6',
+      textSecondary: '#9cb5a8',
+      textAccent: '#dfb15b',
+      gradientAccent: 'from-[#2e7d5e] via-[#1b4332] to-[#dfb15b]',
+      ambientOrb1: 'rgba(22, 56, 43, 0.35)',
+      ambientOrb2: 'rgba(212, 175, 55, 0.14)',
+      selectionBg: '#2d5a47',
     },
   },
-  'cream-sapphire': {
-    id: 'cream-sapphire',
-    name: 'Warm Cream Velvet & Sapphire',
-    shortName: 'Cream Velvet',
-    arabicName: 'المخمل الكريمي والياقوت',
-    description: 'Rich cream velvet warmth framed by deep navy lines and crystalline starlight blue highlights.',
-    icon: '✨',
-    isDark: false,
-    palette: {
-      primary: '#071b30',
-      secondary: '#fbf8f3',
-      highlight: '#1d4ed8',
-      bgBase: '#ede5dc',
-      bgSurface: '#ffffff',
-      bgSurfaceGlass: 'rgba(255, 255, 255, 0.92)',
-      borderSubtle: 'rgba(7, 27, 48, 0.12)',
-      borderActive: 'rgba(29, 78, 216, 0.6)',
-      textPrimary: '#071b30',
-      textSecondary: '#4b5563',
-      textAccent: '#2563eb',
-      gradientAccent: 'from-[#071b30] via-[#1e40af] to-[#60a5fa]',
-      ambientOrb1: 'rgba(30, 64, 175, 0.12)',
-      ambientOrb2: 'rgba(237, 229, 220, 0.6)',
-      selectionBg: '#dbeafe',
-    },
-  },
-  'midnight-navy-cream': {
-    id: 'midnight-navy-cream',
-    name: 'Midnight Navy & Cream Starlight',
-    shortName: 'Midnight Navy',
-    arabicName: 'كحلي الليل والنجوم الكريمية',
-    description: 'Deep midnight navy twilight illuminated by warm cream lanterns and sapphire stardust.',
+  'midnight-jade-gold': {
+    id: 'midnight-jade-gold',
+    name: 'Midnight Jade & Amber Light',
+    shortName: 'Midnight Jade',
+    arabicName: 'اليشم الليلي ونور العنبر',
+    description: 'Deep forest obsidian backdrop with tranquil mint highlights and antique gold trims.',
     icon: '🌙',
     isDark: true,
     palette: {
-      primary: '#60a5fa',
-      secondary: '#f5efeb',
-      highlight: '#93c5fd',
-      bgBase: '#040913',
-      bgSurface: '#081324',
-      bgSurfaceGlass: 'rgba(8, 19, 36, 0.65)',
-      borderSubtle: 'rgba(96, 165, 250, 0.2)',
-      borderActive: 'rgba(245, 239, 235, 0.75)',
-      textPrimary: '#ffffff',
-      textSecondary: '#cbd5e1',
-      textAccent: '#60a5fa',
-      gradientAccent: 'from-[#1e3a8a] via-[#2563eb] to-[#93c5fd]',
-      ambientOrb1: 'rgba(37, 99, 235, 0.25)',
-      ambientOrb2: 'rgba(245, 239, 235, 0.12)',
-      selectionBg: '#172554',
+      primary: '#10b981',
+      secondary: '#d4af37',
+      highlight: '#6ee7b7',
+      bgBase: '#07110e',
+      bgSurface: '#0c1c16',
+      bgSurfaceGlass: 'rgba(12, 28, 22, 0.85)',
+      borderSubtle: '#18382b',
+      borderActive: 'rgba(212, 175, 55, 0.5)',
+      textPrimary: '#e8eee9',
+      textSecondary: '#8fa89b',
+      textAccent: '#85e3b3',
+      gradientAccent: 'from-[#10b981] via-[#047857] to-[#d4af37]',
+      ambientOrb1: 'rgba(16, 185, 129, 0.2)',
+      ambientOrb2: 'rgba(223, 177, 91, 0.14)',
+      selectionBg: '#1b4332',
     },
   },
-  'celestial-sky-white': {
-    id: 'celestial-sky-white',
-    name: 'Celestial Sky & Pure White Noor',
-    shortName: 'Celestial Sky',
-    arabicName: 'السماء الزرقاء والنور الأبيض',
-    description: 'Calming Mediterranean sky blue and airy white marble courtyard aesthetic.',
-    icon: '🕊️',
-    isDark: false,
+  'makkah-obsidian-gold': {
+    id: 'makkah-obsidian-gold',
+    name: 'Kiswah Obsidian & Pure Gold',
+    shortName: 'Obsidian & Gold',
+    arabicName: 'أسود الكسوة والذهب الخالص',
+    description: 'Reverent obsidian slate inspired by the sacred Kiswah, illuminated by pure gold calligraphy.',
+    icon: '🕋',
+    isDark: true,
     palette: {
-      primary: '#0284c7',
-      secondary: '#f0f9ff',
-      highlight: '#0284c7',
-      bgBase: '#f3f8fc',
-      bgSurface: '#ffffff',
-      bgSurfaceGlass: 'rgba(255, 255, 255, 0.95)',
-      borderSubtle: 'rgba(2, 132, 199, 0.14)',
-      borderActive: 'rgba(2, 132, 199, 0.6)',
-      textPrimary: '#0c4a6e',
-      textSecondary: '#475569',
-      textAccent: '#0284c7',
-      gradientAccent: 'from-[#0369a1] via-[#0284c7] to-[#38bdf8]',
-      ambientOrb1: 'rgba(2, 132, 199, 0.12)',
-      ambientOrb2: 'rgba(240, 249, 255, 0.6)',
-      selectionBg: '#e0f2fe',
+      primary: '#dfb15b',
+      secondary: '#34d399',
+      highlight: '#fce09b',
+      bgBase: '#090d0b',
+      bgSurface: '#101814',
+      bgSurfaceGlass: 'rgba(16, 24, 20, 0.88)',
+      borderSubtle: '#22332a',
+      borderActive: 'rgba(223, 177, 91, 0.6)',
+      textPrimary: '#f5f8f6',
+      textSecondary: '#9cb5a8',
+      textAccent: '#dfb15b',
+      gradientAccent: 'from-[#dfb15b] via-[#b45309] to-[#34d399]',
+      ambientOrb1: 'rgba(223, 177, 91, 0.16)',
+      ambientOrb2: 'rgba(52, 211, 153, 0.12)',
+      selectionBg: '#2d5a47',
+    },
+  },
+  'andalus-olive-gold': {
+    id: 'andalus-olive-gold',
+    name: 'Al-Andalus Cedar & Emerald',
+    shortName: 'Andalus Emerald',
+    arabicName: 'خضرة الأندلس والذهب',
+    description: 'Warm courtyard emerald tones balanced with soft sage prose and golden accents.',
+    icon: '🌿',
+    isDark: true,
+    palette: {
+      primary: '#85e3b3',
+      secondary: '#dfb15b',
+      highlight: '#34d399',
+      bgBase: '#0b1512',
+      bgSurface: '#11221b',
+      bgSurfaceGlass: 'rgba(17, 34, 27, 0.85)',
+      borderSubtle: '#1f4234',
+      borderActive: 'rgba(133, 227, 179, 0.5)',
+      textPrimary: '#f5f8f6',
+      textSecondary: '#9cb5a8',
+      textAccent: '#85e3b3',
+      gradientAccent: 'from-[#1e4836] via-[#2d5a47] to-[#dfb15b]',
+      ambientOrb1: 'rgba(45, 90, 71, 0.25)',
+      ambientOrb2: 'rgba(223, 177, 91, 0.12)',
+      selectionBg: '#214736',
     },
   },
 };
-

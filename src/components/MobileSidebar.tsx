@@ -1,42 +1,34 @@
 import React from 'react';
-import { 
-  X, 
-  Moon, 
-  Compass, 
-  Heart, 
-  Sparkles, 
-  ShoppingBag, 
-  Users, 
-  Gift, 
-  ExternalLink, 
-  ShieldCheck, 
-  LogIn, 
-  Volume2, 
-  UserCheck, 
-  ChevronRight, 
-  Eye, 
-  Mail, 
-  MessageSquare, 
-  Home, 
-  Video, 
-  Clock, 
-  BookOpen, 
-  Layers,
+import {
+  X,
+  Gift,
+  ExternalLink,
+  ChevronRight,
+  Eye,
+  Mail,
   Palette,
   Phone,
-  MessageCircle
+  MessageCircle,
+  Music,
 } from 'lucide-react';
 import { VipPass } from '../types';
-import { APP_PAGES, PageId, MUSLIM_HABIBI_APP_ICON } from '../navigation';
+import {
+  PROMO_SECTIONS,
+  SectionId,
+  MUSLIM_HABIBI_APP_ICON,
+  LIVE_APP_URL,
+  PLAY_STORE_URL,
+  THEME_SONG_YOUTUBE_URL,
+} from '../navigation';
 import { sereneAudio } from '../utils/audioPlayer';
 import { useTheme } from '../context/ThemeContext';
-import { OFFICIAL_PHONE_NUMBER, OFFICIAL_PHONE_DIAL, OFFICIAL_WHATSAPP_LINK } from './InquiryModal';
+import { OFFICIAL_PHONE_DIAL, OFFICIAL_WHATSAPP_LINK } from './InquiryModal';
 
 interface MobileSidebarProps {
   isOpen: boolean;
   onClose: () => void;
-  currentPage: PageId;
-  onSelectPage: (pageId: PageId) => void;
+  activeSection: SectionId;
+  onSelectSection: (sectionId: SectionId) => void;
   onOpenVipModal: () => void;
   onOpenLiveAppModal: () => void;
   onOpenSplash?: () => void;
@@ -47,8 +39,8 @@ interface MobileSidebarProps {
 export const MobileSidebar: React.FC<MobileSidebarProps> = ({
   isOpen,
   onClose,
-  currentPage,
-  onSelectPage,
+  activeSection,
+  onSelectSection,
   onOpenVipModal,
   onOpenLiveAppModal,
   onOpenSplash,
@@ -58,288 +50,204 @@ export const MobileSidebar: React.FC<MobileSidebarProps> = ({
   const { theme, setIsThemeModalOpen } = useTheme();
   if (!isOpen) return null;
 
-  const pagesList = Object.values(APP_PAGES);
-
-  const handlePageClick = (pageId: PageId) => {
+  const handleSectionClick = (sectionId: SectionId) => {
     sereneAudio.playClickSound();
-    onSelectPage(pageId);
+    onSelectSection(sectionId);
     onClose();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   return (
-    <div className="fixed inset-0 z-50 lg:hidden">
-      {/* Backdrop */}
+    <div className="fixed inset-0 z-50 md:hidden">
       <div
-        className="fixed inset-0 bg-black/80 backdrop-blur-md transition-opacity duration-300"
+        className="fixed inset-0 bg-black/80 backdrop-blur-sm"
         onClick={onClose}
       />
 
-      {/* Slide-out Drawer from Left */}
-      <div 
-        className="fixed inset-y-0 left-0 max-w-[320px] w-full bg-[#08120e] border-r shadow-2xl flex flex-col justify-between z-10 animate-in slide-in-from-left duration-300 text-white"
-        style={{
-          backgroundColor: theme.palette.bgBase,
-          borderColor: theme.palette.borderSubtle,
-        }}
-      >
-        
-        {/* Drawer Header */}
-        <div 
-          className="p-4 border-b flex items-center justify-between"
-          style={{
-            backgroundColor: `${theme.palette.bgSurface}ee`,
-            borderColor: theme.palette.borderSubtle,
-          }}
-        >
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl overflow-hidden shadow-md border border-[#dfb15b]/40 flex-shrink-0">
+      <div className="fixed inset-y-0 left-0 max-w-[310px] w-full bg-[#08120e] border-r border-[#1a352a] shadow-2xl flex flex-col justify-between z-10 text-[#f5f8f6]">
+        {/* Header */}
+        <div className="p-4 bg-[#0e1e17] border-b border-[#1a352a] flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl overflow-hidden border border-[#dfb15b]/40 flex-shrink-0">
               <img
                 src={MUSLIM_HABIBI_APP_ICON}
-                alt="Muslim Habibi Logo"
+                alt="Muslim Habibi"
                 className="w-full h-full object-cover"
                 referrerPolicy="no-referrer"
               />
             </div>
             <div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-display font-bold text-sm tracking-wider text-white">
-                  MUSLIM DEEN
-                </span>
-                <span 
-                  className="text-[9px] px-1.5 py-0.5 rounded font-bold"
-                  style={{
-                    backgroundColor: `${theme.palette.secondary}25`,
-                    color: theme.palette.secondary,
-                  }}
-                >
-                  Habibi
-                </span>
-              </div>
-              <span className="text-[10px] text-white/70">Dedicated Pages Portal</span>
+              <div className="font-display font-bold text-sm text-[#f5f8f6]">Muslim Habibi</div>
+              <div className="text-[11px] text-[#9cb5a8]">Web &amp; Play Store APK</div>
             </div>
           </div>
 
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl bg-black/40 hover:bg-black/60 text-white/70 hover:text-white border border-white/10 cursor-pointer"
-            aria-label="Close sidebar"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-[#091310] text-[#9cb5a8] hover:text-[#f5f8f6] border border-[#1f4234] cursor-pointer"
+            aria-label="Close menu"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Theme & Glass Studio Trigger Card */}
-        <div className="px-4 py-2.5 bg-black/30 border-b border-white/10">
-          <button
-            onClick={() => {
-              onClose();
-              setIsThemeModalOpen(true);
-            }}
-            className="w-full p-2.5 rounded-xl bg-black/50 border flex items-center justify-between text-xs font-bold cursor-pointer transition-all"
-            style={{ borderColor: theme.palette.primary }}
-          >
-            <div className="flex items-center gap-2">
-              <Palette className="w-4 h-4" style={{ color: theme.palette.primary }} />
-              <span>Theme: {theme.shortName}</span>
-            </div>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/10 text-white">
-              Change &rarr;
-            </span>
-          </button>
-        </div>
-
-        {/* User / VIP Status Card */}
-        <div className="px-4 py-3 bg-black/20 border-b border-white/10">
-          {vipPass ? (
-            <div className="p-3 rounded-xl bg-black/40 border border-white/20 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div 
-                  className="w-8 h-8 rounded-full border flex items-center justify-center text-xs font-bold"
-                  style={{ 
-                    borderColor: theme.palette.primary,
-                    color: theme.palette.primary,
-                    backgroundColor: `${theme.palette.primary}20` 
-                  }}
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto p-3 space-y-4">
+          {/* Showcase Sections */}
+          <div className="space-y-1">
+            <div className="px-2 py-1 text-[11px] font-medium text-[#8fa89b]">Showcase Sections</div>
+            {PROMO_SECTIONS.map((sec, idx) => {
+              const isActive = activeSection === sec.id;
+              return (
+                <button
+                  key={sec.id}
+                  type="button"
+                  onClick={() => handleSectionClick(sec.id)}
+                  className={`w-full flex items-center justify-between p-2.5 rounded-xl border transition-all text-left cursor-pointer ${
+                    isActive
+                      ? 'bg-[#1b4332]/70 border-[#34d399]/50 text-[#f5f8f6] font-semibold'
+                      : 'border-transparent text-[#cbdcd3] hover:bg-[#0e1e17]'
+                  }`}
                 >
-                  VIP
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-white truncate max-w-[130px]">
-                    {vipPass.userName}
+                  <div className="flex items-center gap-2.5">
+                    <span className="font-mono text-xs text-[#dfb15b]">0{idx + 1}.</span>
+                    <span className="text-sm">{sec.label}</span>
                   </div>
-                  <div className="text-[10px] font-mono" style={{ color: theme.palette.primary }}>
-                    {vipPass.code}
-                  </div>
-                </div>
-              </div>
-              <span className="text-[10px] font-semibold text-[#34d399] px-2 py-0.5 rounded-full bg-black/60 border border-[#34d399]/30">
-                Active
-              </span>
-            </div>
-          ) : (
+                  <ChevronRight className="w-4 h-4 text-[#6a8779]" />
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Utilities */}
+          <div className="space-y-1.5 pt-2 border-t border-[#1a352a]">
             <button
+              type="button"
               onClick={() => {
                 onClose();
                 onOpenVipModal();
               }}
-              className="w-full p-3 rounded-xl text-[#060e0a] font-bold text-xs flex items-center justify-between shadow-md cursor-pointer"
-              style={{
-                background: `linear-gradient(to right, ${theme.palette.primary}, ${theme.palette.secondary})`,
-              }}
+              className="w-full p-2.5 rounded-xl bg-gradient-to-r from-[#dfb15b] to-[#d4af37] text-[#08120e] font-bold text-xs flex items-center justify-between cursor-pointer"
             >
-              <div className="flex items-center gap-2">
+              <span className="flex items-center gap-2">
                 <Gift className="w-4 h-4" />
-                <span>Google Sign-In for VIP Pass</span>
-              </div>
+                <span>{vipPass ? `Code: ${vipPass.code}` : 'Claim 1-Month Free Pass'}</span>
+              </span>
               <ChevronRight className="w-4 h-4" />
             </button>
-          )}
-        </div>
-
-        {/* Dedicated Pages Navigation List */}
-        <div className="flex-1 overflow-y-auto px-3 py-3 space-y-1">
-          <div className="px-2 py-1 text-[10px] font-mono font-bold text-white/60 uppercase tracking-wider">
-            Select a Dedicated Page
-          </div>
-
-          {pagesList.map((page) => {
-            const isActive = currentPage === page.id;
-            const Icon = page.icon;
-
-            return (
-              <button
-                key={page.id}
-                onClick={() => handlePageClick(page.id)}
-                className={`w-full flex items-center justify-between p-2.5 rounded-xl border transition-all text-left cursor-pointer ${
-                  isActive
-                    ? 'text-white shadow-md font-bold'
-                    : 'hover:bg-white/5 border-transparent text-white/80'
-                }`}
-                style={isActive ? {
-                  backgroundColor: `${theme.palette.primary}25`,
-                  borderColor: theme.palette.primary,
-                } : {}}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div 
-                    className="w-8 h-8 rounded-lg flex items-center justify-center border flex-shrink-0 bg-black/50"
-                    style={{
-                      borderColor: isActive ? theme.palette.primary : 'rgba(255,255,255,0.15)',
-                      color: isActive ? theme.palette.primary : page.color
-                    }}
-                  >
-                    <Icon className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold truncate">
-                      {page.label}
-                    </div>
-                    <div className="text-[10px] text-white/60 truncate">{page.badge}</div>
-                  </div>
-                </div>
-                <ChevronRight className={`w-3.5 h-3.5 flex-shrink-0 ${isActive ? 'text-[#dfb15b]' : 'text-white/40'}`} />
-              </button>
-            );
-          })}
-
-          {/* Direct Phone & WhatsApp Hotline Buttons */}
-          <div className="pt-2 space-y-1.5">
-            <a
-              href={`tel:${OFFICIAL_PHONE_DIAL}`}
-              className="w-full flex items-center justify-between p-2.5 rounded-xl bg-black/40 hover:bg-black/60 border border-white/10 transition-all text-left group"
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-black/50 flex items-center justify-center text-[#dfb15b] border border-[#dfb15b]/30">
-                  <Phone className="w-4 h-4 text-[#dfb15b]" />
-                </div>
-                <div>
-                  <div className="text-xs font-semibold text-white">Direct Phone Hotline</div>
-                  <div className="text-[10px] font-mono text-[#dfb15b] font-bold">{OFFICIAL_PHONE_NUMBER}</div>
-                </div>
-              </div>
-              <span className="text-[9px] px-2 py-0.5 rounded bg-[#dfb15b]/20 text-[#dfb15b] font-bold">CALL</span>
-            </a>
 
             <a
-              href={OFFICIAL_WHATSAPP_LINK}
+              href={THEME_SONG_YOUTUBE_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full flex items-center justify-between p-2.5 rounded-xl bg-black/40 hover:bg-black/60 border border-white/10 transition-all text-left group"
+              className="w-full p-2.5 rounded-xl bg-[#0e1e17] border border-[#1f4234] flex items-center justify-between text-xs text-[#cbdcd3]"
             >
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-black/50 flex items-center justify-center text-[#25D366] border border-[#25D366]/30">
-                  <MessageCircle className="w-4 h-4 text-[#25D366]" />
-                </div>
-                <div>
-                  <div className="text-xs font-semibold text-white">WhatsApp Chat</div>
-                  <div className="text-[10px] font-mono text-[#86efac]">{OFFICIAL_PHONE_NUMBER}</div>
-                </div>
-              </div>
-              <span className="text-[9px] px-2 py-0.5 rounded bg-[#25D366]/20 text-[#86efac] font-bold">CHAT</span>
+              <span className="flex items-center gap-2">
+                <Music className="w-4 h-4 text-[#dfb15b]" />
+                <span>Theme Song on YouTube</span>
+              </span>
+              <ExternalLink className="w-3.5 h-3.5 text-[#85e3b3]" />
             </a>
+
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                setIsThemeModalOpen(true);
+              }}
+              className="w-full p-2.5 rounded-xl bg-[#0e1e17] border border-[#1f4234] flex items-center justify-between text-xs text-[#cbdcd3] cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <Palette className="w-4 h-4 text-[#34d399]" />
+                <span>Theme: {theme.shortName}</span>
+              </span>
+              <ChevronRight className="w-3.5 h-3.5 text-[#6a8779]" />
+            </button>
+
+            {onOpenSplash && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenSplash();
+                }}
+                className="w-full p-2.5 rounded-xl bg-[#0e1e17] border border-[#1f4234] flex items-center justify-between text-xs text-[#cbdcd3] cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <Eye className="w-4 h-4 text-[#dfb15b]" />
+                  <span>Replay Welcome Splash</span>
+                </span>
+                <ChevronRight className="w-3.5 h-3.5 text-[#6a8779]" />
+              </button>
+            )}
+
+            {onOpenInquiryModal && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenInquiryModal('General Inquiry');
+                }}
+                className="w-full p-2.5 rounded-xl bg-[#0e1e17] border border-[#1f4234] flex items-center justify-between text-xs text-[#cbdcd3] cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <Mail className="w-4 h-4 text-[#34d399]" />
+                  <span>Inquiries &amp; Contact</span>
+                </span>
+                <ChevronRight className="w-3.5 h-3.5 text-[#6a8779]" />
+              </button>
+            )}
+
+            <div className="grid grid-cols-2 gap-1.5 pt-1">
+              <a
+                href={`tel:${OFFICIAL_PHONE_DIAL}`}
+                className="p-2 rounded-xl bg-[#0e1e17] border border-[#1f4234] text-[11px] font-mono text-[#dfb15b] flex items-center justify-center gap-1"
+              >
+                <Phone className="w-3.5 h-3.5" />
+                <span>Call</span>
+              </a>
+              <a
+                href={OFFICIAL_WHATSAPP_LINK}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="p-2 rounded-xl bg-[#0e1e17] border border-[#1f4234] text-[11px] font-mono text-[#34d399] flex items-center justify-center gap-1"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>WhatsApp</span>
+              </a>
+            </div>
           </div>
-
-          {/* Quick Inquiries / Contact button */}
-          {onOpenInquiryModal && (
-            <button
-              onClick={() => {
-                onClose();
-                onOpenInquiryModal('General Inquiry');
-              }}
-              className="w-full flex items-center justify-between p-2.5 rounded-xl hover:bg-white/5 border border-white/10 transition-all text-left group cursor-pointer mt-1"
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-black/50 flex items-center justify-center text-[#dfb15b] border border-white/10">
-                  <Mail className="w-4 h-4" style={{ color: theme.palette.primary }} />
-                </div>
-                <div>
-                  <div className="text-xs font-semibold text-white">
-                    Official Inquiries
-                  </div>
-                  <div className="text-[10px] text-white/60">habibiyallah323@gmail.com</div>
-                </div>
-              </div>
-              <ChevronRight className="w-3.5 h-3.5 text-white/40" />
-            </button>
-          )}
-
-          {/* Quick Aloha Splash Screen button */}
-          {onOpenSplash && (
-            <button
-              onClick={() => {
-                onClose();
-                onOpenSplash();
-              }}
-              className="w-full flex items-center justify-between p-2.5 rounded-xl hover:bg-white/5 border border-white/10 transition-all text-left group cursor-pointer"
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-black/50 flex items-center justify-center text-[#dfb15b] border border-white/10">
-                  <Eye className="w-4 h-4" style={{ color: theme.palette.primary }} />
-                </div>
-                <div>
-                  <div className="text-xs font-semibold text-[#dfb15b]" style={{ color: theme.palette.primary }}>
-                    ALOHA Splash Screen
-                  </div>
-                  <div className="text-[10px] text-white/60">Replay branding intro</div>
-                </div>
-              </div>
-              <ChevronRight className="w-3.5 h-3.5 text-white/40" />
-            </button>
-          )}
         </div>
 
-        {/* Drawer Footer Actions */}
-        <div className="p-3 border-t border-white/10 bg-black/40 space-y-2">
+        {/* Footer */}
+        <div className="p-3 border-t border-[#1a352a] bg-[#091310] space-y-2">
+          <a
+            href={LIVE_APP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full py-2.5 px-3 rounded-xl bg-[#dfb15b] hover:bg-[#fce09b] text-[#08120e] text-xs font-bold flex items-center justify-center gap-2"
+          >
+            <span>Open Web App</span>
+            <ExternalLink className="w-3.5 h-3.5" />
+          </a>
+          <a
+            href={PLAY_STORE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full py-2 px-3 rounded-xl bg-[#1b4332] hover:bg-[#245842] text-[#85e3b3] text-xs font-semibold flex items-center justify-center gap-2"
+          >
+            <span>Google Play Store APK</span>
+            <ExternalLink className="w-3.5 h-3.5" />
+          </a>
           <button
+            type="button"
             onClick={() => {
               onClose();
               onOpenLiveAppModal();
             }}
-            className="w-full py-2 px-3 rounded-xl bg-black/60 hover:bg-black/80 text-white border border-white/20 text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer"
+            className="w-full py-2 px-3 rounded-xl bg-[#0e1e17] hover:bg-[#163024] text-[#f5f8f6] border border-[#244c3b] text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
           >
-            <ExternalLink className="w-3.5 h-3.5" style={{ color: theme.palette.secondary }} />
-            <span>Open Live App Preview</span>
+            <span>Fullscreen App Preview</span>
           </button>
         </div>
       </div>

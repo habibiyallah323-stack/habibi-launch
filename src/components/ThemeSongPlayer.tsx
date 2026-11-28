@@ -1,225 +1,236 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Play, Pause, Volume2, VolumeX, Music, Sparkles, Disc, Radio, ExternalLink, ChevronUp, ChevronDown } from 'lucide-react';
+import {
+  Music,
+  Volume2,
+  VolumeX,
+  Play,
+  Pause,
+  ExternalLink,
+  Waves,
+  ChevronDown,
+  ChevronUp,
+} from 'lucide-react';
+import { THEME_SONG_VIDEO_ID, THEME_SONG_YOUTUBE_URL } from '../navigation';
+import { sereneAudio } from '../utils/audioPlayer';
 
 interface ThemeSongPlayerProps {
-  videoId?: string;
-  isSplashOpen?: boolean;
+  isSplashOpen: boolean;
 }
 
-export const ThemeSongPlayer: React.FC<ThemeSongPlayerProps> = ({
-  videoId = 'Y5yybEnl7ro',
-  isSplashOpen = false,
-}) => {
+export const ThemeSongPlayer: React.FC<ThemeSongPlayerProps> = ({ isSplashOpen }) => {
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
   const [isMuted, setIsMuted] = useState<boolean>(false);
-  // Gentle background volume so cinematic video (at 85%+) is heard more than theme song
   const [volume, setVolume] = useState<number>(22);
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
-  const [hasInteracted, setHasInteracted] = useState<boolean>(false);
-  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const [isAmbientOn, setIsAmbientOn] = useState<boolean>(false);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
 
-  // Initialize YouTube background player with loop
-  const youtubeEmbedUrl = `https://www.youtube.com/embed/${videoId}?enablejsapi=1&autoplay=1&loop=1&playlist=${videoId}&playsinline=1&controls=0&modestbranding=1&rel=0&iv_load_policy=3&showinfo=0`;
-
-  const sendIframeCommand = (command: string, args: any[] = []) => {
+  const sendCommand = (func: string, args: unknown[] = []) => {
     if (iframeRef.current && iframeRef.current.contentWindow) {
-      try {
-        iframeRef.current.contentWindow.postMessage(
-          JSON.stringify({
-            event: 'command',
-            func: command,
-            args: args,
-          }),
-          '*'
-        );
-      } catch (err) {
-        console.warn('Iframe postMessage issue:', err);
-      }
+      iframeRef.current.contentWindow.postMessage(
+        JSON.stringify({
+          event: 'command',
+          func,
+          args,
+        }),
+        '*'
+      );
     }
   };
 
-  // When splash screen closes, auto-start audio playback at balanced background volume
   useEffect(() => {
-    if (!isSplashOpen) {
-      const timer = setTimeout(() => {
-        sendIframeCommand('playVideo');
-        sendIframeCommand('unMute');
-        sendIframeCommand('setVolume', [volume]);
-        setIsPlaying(true);
-        setIsMuted(false);
-      }, 350);
-      return () => clearTimeout(timer);
-    } else {
-      // Pause while splash is open
-      sendIframeCommand('pauseVideo');
-      sendIframeCommand('mute');
-    }
-  }, [isSplashOpen, volume]);
+    const syncPlayer = () => {
+      if (isSplashOpen) {
+        sendCommand('pauseVideo');
+        return;
+      }
+      if (isPlaying) {
+        sendCommand('playVideo');
+        if (isMuted) {
+          sendCommand('mute');
+        } else {
+          sendCommand('unMute');
+          sendCommand('setVolume', [volume]);
+        }
+      } else {
+        sendCommand('pauseVideo');
+      }
+    };
 
-  const togglePlayPause = () => {
-    setHasInteracted(true);
+    syncPlayer();
+    const timer = setTimeout(syncPlayer, 1100);
+    return () => clearTimeout(timer);
+  }, [isSplashOpen, isPlaying, isMuted, volume]);
+
+  const togglePlay = () => {
+    sereneAudio.playClickSound();
     if (isPlaying) {
-      sendIframeCommand('pauseVideo');
+      sendCommand('pauseVideo');
       setIsPlaying(false);
     } else {
-      sendIframeCommand('playVideo');
-      sendIframeCommand('unMute');
-      sendIframeCommand('setVolume', [volume]);
+      sendCommand('playVideo');
       setIsPlaying(true);
-      setIsMuted(false);
     }
   };
 
   const toggleMute = () => {
-    setHasInteracted(true);
+    sereneAudio.playClickSound();
     if (isMuted) {
-      sendIframeCommand('unMute');
-      sendIframeCommand('setVolume', [volume]);
+      sendCommand('unMute');
+      sendCommand('setVolume', [volume]);
       setIsMuted(false);
     } else {
-      sendIframeCommand('mute');
+      sendCommand('mute');
       setIsMuted(true);
     }
   };
 
-  const handleVolumeChange = (newVol: number) => {
+  const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const newVol = Number(e.target.value);
     setVolume(newVol);
-    sendIframeCommand('setVolume', [newVol]);
-    if (newVol === 0) {
-      setIsMuted(true);
-      sendIframeCommand('mute');
-    } else if (isMuted) {
+    if (newVol > 0 && isMuted) {
       setIsMuted(false);
-      sendIframeCommand('unMute');
+      sendCommand('unMute');
     }
+    sendCommand('setVolume', [newVol]);
   };
 
-  // Attempt auto-unmute on first user touch / click anywhere on page (once splash is done)
-  useEffect(() => {
-    if (isSplashOpen) return;
-
-    const handleFirstGesture = () => {
-      if (!hasInteracted) {
-        setHasInteracted(true);
-        sendIframeCommand('playVideo');
-        sendIframeCommand('unMute');
-        sendIframeCommand('setVolume', [volume]);
-      }
-    };
-
-    window.addEventListener('click', handleFirstGesture, { once: true });
-    window.addEventListener('touchstart', handleFirstGesture, { once: true });
-
-    return () => {
-      window.removeEventListener('click', handleFirstGesture);
-      window.removeEventListener('touchstart', handleFirstGesture);
-    };
-  }, [hasInteracted, volume, isSplashOpen]);
+  const handleToggleAmbient = () => {
+    const active = sereneAudio.toggleAmbientSoundscape();
+    setIsAmbientOn(active);
+  };
 
   return (
     <>
-      {/* Hidden Persistent YouTube Audio Stream Frame */}
-      <div className="fixed -left-[9999px] -top-[9999px] w-1 h-1 opacity-0 pointer-events-none overflow-hidden" aria-hidden="true">
+      {/* Hidden YouTube Embed Audio Engine */}
+      <div className="fixed bottom-0 right-0 w-1 h-1 opacity-0 pointer-events-none overflow-hidden -z-10">
         <iframe
           ref={iframeRef}
-          src={youtubeEmbedUrl}
-          title="App Theme Song Stream"
-          allow="autoplay; encrypted-media"
-          className="w-full h-full"
+          width="200"
+          height="200"
+          src={`https://www.youtube.com/embed/${THEME_SONG_VIDEO_ID}?enablejsapi=1&autoplay=1&loop=1&playlist=${THEME_SONG_VIDEO_ID}&controls=0`}
+          title="Muslim Habibi Official Theme Song"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
         />
       </div>
 
-      {/* Floating Theme Song Audio Controller Bar Styled in Blue, White & Cream */}
-      {!isSplashOpen && (
-        <div className="fixed bottom-20 sm:bottom-6 right-4 sm:right-6 z-40 max-w-sm w-auto animate-in fade-in slide-in-from-bottom-4 duration-500">
-          <div className="bg-white/95 backdrop-blur-xl border border-[#0A2540]/15 shadow-2xl rounded-2xl sm:rounded-full p-2 sm:px-3.5 sm:py-2 text-[#0A2540] flex flex-col sm:flex-row items-center gap-2 sm:gap-3 transition-all duration-300">
-            
-            {/* Track Info & Visualizer */}
-            <div className="flex items-center gap-2.5 w-full sm:w-auto justify-between sm:justify-start">
-              <div className="relative">
-                <div className={`w-8 h-8 rounded-full bg-gradient-to-tr from-[#0A2540] to-[#2563EB] p-[2px] ${isPlaying ? 'animate-spin-slow' : ''}`}>
-                  <div className="w-full h-full bg-white rounded-full flex items-center justify-center text-xs">
-                    <Disc className={`w-4 h-4 text-[#2563EB] ${isPlaying ? 'text-[#1D4ED8]' : ''}`} />
-                  </div>
+      {/* Compact Emerald & Gold Audio Dock */}
+      <div className="fixed bottom-3 right-3 sm:bottom-4 sm:right-4 z-40 flex flex-col items-end">
+        {isExpanded && (
+          <div className="mb-2 w-[calc(100vw-24px)] max-w-[320px] sm:w-80 rounded-2xl bg-[#0e2119]/92 backdrop-blur-xl border border-[#2d5a47] shadow-xl p-4 space-y-3 text-[#f5f8f6]">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[11px] font-mono uppercase tracking-wider text-[#dfb15b]">
+                  Theme Song &amp; Audio
                 </div>
-                {isPlaying && (
-                  <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-[#2563EB] rounded-full ring-2 ring-white animate-ping" />
-                )}
-              </div>
-
-              <div className="flex flex-col pr-1 cursor-pointer" onClick={() => setIsExpanded(!isExpanded)}>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] font-bold text-[#0A2540] tracking-wide whitespace-nowrap">
-                    Theme Song
-                  </span>
-                  <span className="px-1.5 py-0.2 rounded-full bg-[#EAE2D5] text-[9px] font-mono text-[#0A2540] font-semibold">
-                    AMBIENT 22%
-                  </span>
+                <div className="text-sm font-display font-bold text-[#f5f8f6] truncate">
+                  Muslim Habibi Soundtrack
                 </div>
-                <span className="text-[10px] text-[#475569] truncate max-w-[130px] sm:max-w-[150px]">
-                  Balanced Background
-                </span>
+                <p className="text-[11px] text-[#9cb5a8] mt-0.5">
+                  Balanced gently beneath the live Cinematic Talk
+                </p>
               </div>
-
-              {/* Expand / collapse trigger on mobile */}
-              <button
-                onClick={() => setIsExpanded(!isExpanded)}
-                className="sm:hidden p-1 text-[#475569] hover:text-[#0A2540]"
-              >
-                {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
-              </button>
-            </div>
-
-            {/* Expandable Controls Area */}
-            <div className={`${isExpanded ? 'flex' : 'hidden sm:flex'} items-center gap-2 w-full sm:w-auto justify-between sm:justify-start pt-1 sm:pt-0 border-t sm:border-t-0 border-[#0A2540]/10`}>
-              
-              {/* Volume Slider */}
-              <div className="flex items-center gap-1.5 bg-[#F5EFEB] px-2 py-1 rounded-full border border-[#0A2540]/10">
-                <button
-                  onClick={toggleMute}
-                  className="text-[#475569] hover:text-[#0A2540] transition-colors"
-                  title={isMuted ? 'Unmute' : 'Mute'}
-                >
-                  {isMuted || volume === 0 ? (
-                    <VolumeX className="w-3.5 h-3.5 text-red-500" />
-                  ) : (
-                    <Volume2 className="w-3.5 h-3.5 text-[#2563EB]" />
-                  )}
-                </button>
-                <input
-                  type="range"
-                  min="0"
-                  max="100"
-                  value={isMuted ? 0 : volume}
-                  onChange={(e) => handleVolumeChange(Number(e.target.value))}
-                  className="w-14 sm:w-16 h-1 accent-[#2563EB] bg-[#CBD5E1] rounded-lg cursor-pointer"
-                  title={`Theme Song Volume: ${volume}% (Balanced below video)`}
-                />
-              </div>
-
-              {/* Play / Pause Toggle Button */}
-              <button
-                onClick={togglePlayPause}
-                className="p-1.5 sm:p-2 rounded-full bg-gradient-to-r from-[#0A2540] to-[#2563EB] hover:from-[#133758] hover:to-[#3B82F6] text-white font-bold shadow-md shadow-[#2563EB]/20 transition-all transform active:scale-95 flex items-center justify-center cursor-pointer"
-                title={isPlaying ? 'Pause Theme Song' : 'Play Theme Song'}
-              >
-                {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
-              </button>
-
-              {/* Direct YouTube link */}
               <a
-                href={`https://youtu.be/${videoId}`}
+                href={THEME_SONG_YOUTUBE_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="p-1.5 rounded-full bg-[#F5EFEB] hover:bg-[#EAE2D5] text-[#475569] hover:text-[#2563EB] transition-colors"
-                title="Open Video on YouTube"
+                className="p-2 rounded-lg bg-[#091310] border border-[#1f4234] text-[#9cb5a8] hover:text-[#dfb15b] transition-colors shrink-0"
+                title="Listen on YouTube"
+                aria-label="Listen on YouTube"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
             </div>
+
+            {/* Volume Slider */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs text-[#9cb5a8]">
+                <span>Song Volume</span>
+                <span className="font-mono text-[#dfb15b]">{isMuted ? 'Muted' : `${volume}%`}</span>
+              </div>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                value={isMuted ? 0 : volume}
+                onChange={handleVolumeChange}
+                className="w-full h-1.5 bg-[#1a352a] rounded-lg appearance-none cursor-pointer accent-[#dfb15b]"
+                aria-label="Theme Song Volume"
+              />
+            </div>
+
+            {/* Serene Ambient Drone Toggle */}
+            <button
+              type="button"
+              onClick={handleToggleAmbient}
+              className={`w-full px-3 py-2 rounded-xl border text-xs font-medium flex items-center justify-between transition-colors cursor-pointer ${
+                isAmbientOn
+                  ? 'bg-[#1b4332] border-[#34d399]/50 text-[#85e3b3]'
+                  : 'bg-[#091310] border-[#1f4234] text-[#9cb5a8] hover:text-[#f5f8f6]'
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                <Waves className="w-3.5 h-3.5" />
+                <span>Serene Sanctuary Soundscape</span>
+              </span>
+              <span className="font-mono text-[10px] uppercase">
+                {isAmbientOn ? 'Active' : 'Off'}
+              </span>
+            </button>
           </div>
+        )}
+
+        {/* Slim Always-Accessible Audio Bar */}
+        <div className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-[#0e1e17]/95 backdrop-blur-xl border border-[#244c3b] shadow-xl">
+          <button
+            type="button"
+            onClick={togglePlay}
+            className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+              isPlaying && !isSplashOpen
+                ? 'bg-[#dfb15b] text-[#08120e]'
+                : 'bg-[#173327] text-[#dfb15b] hover:bg-[#1f4535]'
+            }`}
+            title={isPlaying ? 'Pause Theme Song' : 'Play Theme Song'}
+            aria-label={isPlaying ? 'Pause Theme Song' : 'Play Theme Song'}
+          >
+            {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              sereneAudio.playClickSound();
+              setIsExpanded((prev) => !prev);
+            }}
+            className="px-2.5 py-1 text-left flex items-center gap-2 cursor-pointer min-w-0"
+            title="Toggle Audio Controls"
+          >
+            <Music className="w-3.5 h-3.5 text-[#34d399] shrink-0" />
+            <span className="text-xs font-medium text-[#f5f8f6] whitespace-nowrap">
+              {isPlaying && !isSplashOpen ? 'Theme Song' : 'Paused'}
+            </span>
+            {isExpanded ? (
+              <ChevronDown className="w-3.5 h-3.5 text-[#9cb5a8]" />
+            ) : (
+              <ChevronUp className="w-3.5 h-3.5 text-[#9cb5a8]" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleMute}
+            className="w-9 h-9 rounded-xl bg-[#091310] hover:bg-[#173327] border border-[#1f4234] flex items-center justify-center text-[#9cb5a8] hover:text-[#f5f8f6] transition-colors cursor-pointer shrink-0"
+            title={isMuted ? 'Unmute Theme Song' : 'Mute Theme Song'}
+            aria-label={isMuted ? 'Unmute Theme Song' : 'Mute Theme Song'}
+          >
+            {isMuted ? (
+              <VolumeX className="w-4 h-4 text-[#e07a5f]" />
+            ) : (
+              <Volume2 className="w-4 h-4 text-[#85e3b3]" />
+            )}
+          </button>
         </div>
-      )}
+      </div>
     </>
   );
 };

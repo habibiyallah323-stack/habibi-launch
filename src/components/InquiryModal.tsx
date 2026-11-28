@@ -648,7 +648,7 @@ export const InquiryModal: React.FC<InquiryModalProps> = ({
                                   ? 'bg-[#10b981]/20 text-[#34d399] border border-[#10b981]/40'
                                   : inq.status === 'reviewed'
                                   ? 'bg-[#dfb15b]/20 text-[#ffd17c] border border-[#dfb15b]/40'
-                                  : 'bg-[#3b82f6]/20 text-[#60a5fa] border border-[#3b82f6]/40'
+                                  : 'bg-[#1b4332]/70 text-[#85e3b3] border border-[#34d399]/35'
                               }`}
                             >
                               {inq.status}

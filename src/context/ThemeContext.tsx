@@ -16,25 +16,24 @@ interface ThemeContextType {
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // Theme ID state (defaulting to Royal Blue, Pure White & Cream)
+  // Default to the original Deep Emerald & Warm Gold sanctuary palette
   const [themeId, setThemeIdState] = useState<ThemeId>(() => {
     const saved = localStorage.getItem('muslimdeen_theme_id');
     if (saved && saved in THEME_PRESETS) {
       return saved as ThemeId;
     }
-    return 'white-blue-cream';
+    localStorage.setItem('muslimdeen_theme_id', 'emerald-sanctuary');
+    return 'emerald-sanctuary';
   });
 
-  // Hero section transparency level (defaulting to 'sheer' which is ultra-transparent!)
   const [transparency, setTransparencyState] = useState<TransparencyLevel>(() => {
     const saved = localStorage.getItem('muslimdeen_hero_transparency');
     if (saved && ['sheer', 'crystal', 'frosted', 'frameless'].includes(saved)) {
       return saved as TransparencyLevel;
     }
-    return 'sheer';
+    return 'crystal';
   });
 
-  // Celestial shimmer particles
   const [isCelestialSparklesEnabled, setIsCelestialSparklesEnabledState] = useState<boolean>(() => {
     const saved = localStorage.getItem('muslimdeen_sparkles');
     return saved !== 'false';
@@ -57,9 +56,8 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     localStorage.setItem('muslimdeen_sparkles', String(enabled));
   };
 
-  const currentTheme = THEME_PRESETS[themeId] || THEME_PRESETS['white-blue-cream'];
+  const currentTheme = THEME_PRESETS[themeId] || THEME_PRESETS['emerald-sanctuary'];
 
-  // Apply CSS custom properties dynamically on root
   useEffect(() => {
     const root = document.documentElement;
     root.style.setProperty('--theme-bg-base', currentTheme.palette.bgBase);

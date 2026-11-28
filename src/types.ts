@@ -118,10 +118,12 @@ export interface ForumTopic {
 }
 
 export interface VipPass {
-  code: string; // e.g. "MH-VIP-7842"
+  code: string; // Unique per user, e.g. "MH-1M-7K9P-4X2M"
   userEmail: string;
   userName: string;
   issuedAt: string;
-  tier: 'VIP Platinum' | 'VIP Gold';
+  expiresAt?: string;
+  durationLabel?: string;
+  tier: '1-Month Free VIP' | 'VIP Platinum' | 'VIP Gold';
   status: 'Active';
 }

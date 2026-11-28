@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { X, ExternalLink, RefreshCw, Smartphone, Tablet, Monitor, ShieldCheck, Copy, Check } from 'lucide-react';
 import { VipPass } from '../types';
-import { MUSLIM_HABIBI_APP_ICON } from '../navigation';
+import { MUSLIM_HABIBI_APP_ICON, LIVE_APP_URL } from '../navigation';
 
 interface LiveAppEmbedModalProps {
   isOpen: boolean;
@@ -20,7 +20,7 @@ export const LiveAppEmbedModal: React.FC<LiveAppEmbedModalProps> = ({
 
   if (!isOpen) return null;
 
-  const appUrl = 'https://dulcet-taffy-dd152b.netlify.app';
+  const appUrl = LIVE_APP_URL;
 
   const handleCopyVip = () => {
     if (vipPass) {
@@ -165,7 +165,7 @@ export const LiveAppEmbedModal: React.FC<LiveAppEmbedModalProps> = ({
             <span>Targeting live deployment: {appUrl}</span>
           </div>
           <div>
-            <span>Enter your VIP code inside the app settings to activate lifetime perks.</span>
+            <span>Sign in inside Muslim Habibi with your unique code to unlock 1 month of free premium access.</span>
           </div>
         </div>
       </div>

@@ -147,8 +147,8 @@ const SEED_INQUIRIES: InquiryRecord[] = [
     email: 'zayd.ibrahim@ummahdev.io',
     recipientEmail: OFFICIAL_INQUIRIES_EMAIL,
     category: 'VIP Membership',
-    subject: 'Question on Lifetime VIP Pass sync across multiple devices',
-    message: 'Assalamu Alaykum! I claimed my VIP Pass code (VIP-DEEN-...). Will this code sync across both iOS and Android once the standalone apps launch? JazakAllah Khair!',
+    subject: 'Question on 1-Month Free Pass sync across Web & Play Store APK',
+    message: 'Assalamu Alaykum! I signed in and received my unique 1-month free access code (MH-1M-...). Will this code sync across both the web app and Google Play Android APK? JazakAllah Khair!',
     status: 'replied',
     createdAt: new Date(Date.now() - 3600000 * 48),
     source: 'web-app',
@@ -292,7 +292,12 @@ export async function deleteInquiryFromFirestore(inquiryId: string) {
 }
 
 // Store VIP user record into Firestore
-export async function saveUserToFirestore(email: string, name: string, vipCode: string, tier: string = 'LIFETIME VIP') {
+export async function saveUserToFirestore(
+  email: string,
+  name: string,
+  vipCode: string,
+  tier: string = '1-Month Free VIP'
+) {
   try {
     const userDocRef = doc(db, 'vip_subscribers', email.toLowerCase().trim());
     await setDoc(userDocRef, {
@@ -300,9 +305,10 @@ export async function saveUserToFirestore(email: string, name: string, vipCode: 
       name: name || 'Believer',
       vipCode,
       tier,
+      durationDays: 30,
       createdAt: serverTimestamp(),
-      platform: 'web',
-      appUrl: 'https://dulcet-taffy-dd152b.netlify.app'
+      platform: 'web-and-android-apk',
+      appUrl: 'https://dulcet-taffy-dd152b.netlify.app/#/home'
     }, { merge: true });
     return { success: true };
   } catch (error) {
