@@ -1,0 +1,764 @@
+import 'dotenv/config';
+import express from 'express';
+import type { Request, Response, NextFunction } from 'express';
+import crypto from 'crypto';
+import fs from 'fs';
+import http from 'http';
+import path from 'path';
+
+const app = express();
+const PORT = Number(process.env.PORT) || 3000;
+
+const DATA_DIR = path.resolve(process.cwd(), '.data');
+const UPLOAD_DIR = path.resolve(DATA_DIR, 'releases');
+const AUTH_FILE = path.resolve(DATA_DIR, 'admin-auth.json');
+const RELEASES_FILE = path.resolve(DATA_DIR, 'releases-meta.json');
+const VISITS_FILE = path.resolve(DATA_DIR, 'visits-meta.json');
+
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+const SESSION_SECRET =
+  process.env.ADMIN_SESSION_SECRET && process.env.ADMIN_SESSION_SECRET.trim().length > 0
+    ? process.env.ADMIN_SESSION_SECRET.trim()
+    : crypto.randomBytes(32).toString('hex');
+
+interface StoredAdminAuth {
+  username: string;
+  salt: string;
+  passwordHash: string;
+  createdAt: string;
+}
+
+export interface ReleaseEntry {
+  type: 'apk' | 'aab';
+  fileName: string;
+  storedName: string;
+  version: string;
+  releaseNotes: string;
+  sizeBytes: number;
+  uploadedAt: string;
+  downloadCount: number;
+}
+
+interface PendingUpload {
+  id: string;
+  fileType: 'apk' | 'aab';
+  fileName: string;
+  storedName: string;
+  version: string;
+  releaseNotes: string;
+  totalSize: number;
+  bytesReceived: number;
+  partPath: string;
+  createdAt: number;
+}
+
+const pendingUploads = new Map<string, PendingUpload>();
+
+function safeInsideUploadDir(targetPath: string): string | null {
+  const resolved = path.resolve(targetPath);
+  if (!resolved.startsWith(UPLOAD_DIR + path.sep)) {
+    return null;
+  }
+  return resolved;
+}
+
+function sanitizeFileName(raw: string, ext: '.apk' | '.aab'): string {
+  const base = path.basename(raw || `muslim-habibi${ext}`).replace(/[^a-zA-Z0-9._-]/g, '_');
+  if (base.toLowerCase().endsWith(ext)) {
+    return base.slice(0, 120);
+  }
+  return `${base.replace(/\.[^.]*$/, '').slice(0, 100) || 'muslim-habibi'}${ext}`;
+}
+
+function hashPasswordScrypt(password: string, salt: string): string {
+  return crypto.scryptSync(password, salt, 64).toString('hex');
+}
+
+function constantTimeMatch(a: string, b: string): boolean {
+  const digestA = crypto.createHash('sha256').update(a).digest();
+  const digestB = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(digestA, digestB);
+}
+
+function getEnvCredentials(): { username: string; password: string } | null {
+  const username = process.env.ADMIN_USERNAME?.trim();
+  const password = process.env.ADMIN_PASSWORD?.trim();
+  if (username && password) {
+    return { username, password };
+  }
+  return null;
+}
+
+function readStoredAdminAuth(): StoredAdminAuth | null {
+  try {
+    if (!fs.existsSync(AUTH_FILE)) return null;
+    const raw = fs.readFileSync(AUTH_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as StoredAdminAuth;
+    if (parsed?.username && parsed?.salt && parsed?.passwordHash) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function readReleasesMeta(): Partial<Record<'apk' | 'aab', ReleaseEntry>> {
+  try {
+    if (!fs.existsSync(RELEASES_FILE)) return {};
+    const raw = fs.readFileSync(RELEASES_FILE, 'utf8');
+    return JSON.parse(raw) as Partial<Record<'apk' | 'aab', ReleaseEntry>>;
+  } catch {
+    return {};
+  }
+}
+
+function writeReleasesMeta(meta: Partial<Record<'apk' | 'aab', ReleaseEntry>>): void {
+  fs.writeFileSync(RELEASES_FILE, JSON.stringify(meta, null, 2), 'utf8');
+}
+
+interface DailyVisitBucket {
+  visits: number;
+  mobile: number;
+  desktop: number;
+}
+
+interface VisitLogEntry {
+  id: string;
+  timestamp: string;
+  page: string;
+  device: 'mobile' | 'desktop';
+  referrer: string;
+  visitorHash: string;
+}
+
+interface StoredVisitsMeta {
+  totalVisits: number;
+  mobileVisits: number;
+  desktopVisits: number;
+  uniqueVisitorHashes: string[];
+  daily: Record<string, DailyVisitBucket>;
+  sectionCounts: Record<string, number>;
+  referrerCounts: Record<string, number>;
+  recentVisits: VisitLogEntry[];
+}
+
+function createEmptyVisitsMeta(): StoredVisitsMeta {
+  return {
+    totalVisits: 0,
+    mobileVisits: 0,
+    desktopVisits: 0,
+    uniqueVisitorHashes: [],
+    daily: {},
+    sectionCounts: {},
+    referrerCounts: {},
+    recentVisits: [],
+  };
+}
+
+function readVisitsMeta(): StoredVisitsMeta {
+  try {
+    if (!fs.existsSync(VISITS_FILE)) return createEmptyVisitsMeta();
+    const raw = fs.readFileSync(VISITS_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as Partial<StoredVisitsMeta>;
+    return {
+      totalVisits: typeof parsed.totalVisits === 'number' ? parsed.totalVisits : 0,
+      mobileVisits: typeof parsed.mobileVisits === 'number' ? parsed.mobileVisits : 0,
+      desktopVisits: typeof parsed.desktopVisits === 'number' ? parsed.desktopVisits : 0,
+      uniqueVisitorHashes: Array.isArray(parsed.uniqueVisitorHashes) ? parsed.uniqueVisitorHashes : [],
+      daily: parsed.daily && typeof parsed.daily === 'object' ? parsed.daily : {},
+      sectionCounts: parsed.sectionCounts && typeof parsed.sectionCounts === 'object' ? parsed.sectionCounts : {},
+      referrerCounts: parsed.referrerCounts && typeof parsed.referrerCounts === 'object' ? parsed.referrerCounts : {},
+      recentVisits: Array.isArray(parsed.recentVisits) ? parsed.recentVisits : [],
+    };
+  } catch {
+    return createEmptyVisitsMeta();
+  }
+}
+
+function writeVisitsMeta(meta: StoredVisitsMeta): void {
+  fs.writeFileSync(VISITS_FILE, JSON.stringify(meta, null, 2), 'utf8');
+}
+
+function signSessionToken(username: string): { token: string; expiresAt: number } {
+  const expiresAt = Date.now() + 12 * 60 * 60 * 1000;
+  const payload = Buffer.from(JSON.stringify({ sub: username, exp: expiresAt })).toString('base64url');
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+  return { token: `${payload}.${sig}`, expiresAt };
+}
+
+function verifySessionToken(token: string): { sub: string; exp: number } | null {
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [payload, sig] = parts;
+  const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+  if (!constantTimeMatch(sig, expectedSig)) return null;
+  try {
+    const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+      sub: string;
+      exp: number;
+    };
+    if (!decoded?.sub || !decoded?.exp || Date.now() > decoded.exp) {
+      return null;
+    }
+    return decoded;
+  } catch {
+    return null;
+  }
+}
+
+function requireAdmin(req: Request, res: Response, next: NextFunction): void {
+  const authHeader = req.headers.authorization || '';
+  if (!authHeader.startsWith('Bearer ')) {
+    res.status(401).json({ error: 'Authentication required' });
+    return;
+  }
+  const token = authHeader.slice('Bearer '.length).trim();
+  const session = verifySessionToken(token);
+  if (!session) {
+    res.status(401).json({ error: 'Invalid or expired session' });
+    return;
+  }
+  (req as Request & { adminUser?: string }).adminUser = session.sub;
+  next();
+}
+
+app.use(express.json({ limit: '2mb' }));
+
+// Clean up stale incomplete uploads older than 1 hour
+setInterval(() => {
+  const cutoff = Date.now() - 60 * 60 * 1000;
+  for (const [id, item] of pendingUploads.entries()) {
+    if (item.createdAt < cutoff) {
+      const safePart = safeInsideUploadDir(item.partPath);
+      if (safePart && fs.existsSync(safePart)) {
+        try {
+          fs.unlinkSync(safePart);
+        } catch {}
+      }
+      pendingUploads.delete(id);
+    }
+  }
+}, 15 * 60 * 1000);
+
+// 1. Admin status check (returns whether initial admin claim is needed)
+app.get('/api/admin/status', (_req: Request, res: Response) => {
+  const envCreds = getEnvCredentials();
+  const storedAuth = readStoredAdminAuth();
+  const needsSetup = !envCreds && !storedAuth;
+  res.json({
+    needsSetup,
+    configuredViaEnv: Boolean(envCreds),
+  });
+});
+
+// 2. One-time first-run admin credential claim (locked permanently once configured)
+app.post('/api/admin/setup', (req: Request, res: Response) => {
+  const envCreds = getEnvCredentials();
+  const existing = readStoredAdminAuth();
+  if (envCreds || existing) {
+    res.status(409).json({ error: 'Admin access is already configured.' });
+    return;
+  }
+
+  const username = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
+  const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
+
+  if (username.length < 3 || username.length > 64 || password.length < 4 || password.length > 128) {
+    res.status(400).json({ error: 'Enter a valid username (3+ chars) and passcode (4+ chars).' });
+    return;
+  }
+
+  const salt = crypto.randomBytes(16).toString('hex');
+  const passwordHash = hashPasswordScrypt(password, salt);
+  const record: StoredAdminAuth = {
+    username,
+    salt,
+    passwordHash,
+    createdAt: new Date().toISOString(),
+  };
+
+  try {
+    fs.writeFileSync(AUTH_FILE, JSON.stringify(record, null, 2), { flag: 'wx' });
+  } catch {
+    res.status(409).json({ error: 'Admin access has already been claimed.' });
+    return;
+  }
+
+  const session = signSessionToken(username);
+  res.status(201).json({
+    token: session.token,
+    expiresAt: session.expiresAt,
+    username,
+  });
+});
+
+// 3. Admin Login (server-verified against process.env or scrypt hash)
+app.post('/api/admin/login', (req: Request, res: Response) => {
+  const username = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+  if (!username || !password) {
+    res.status(400).json({ error: 'Username and password are required.' });
+    return;
+  }
+
+  const envCreds = getEnvCredentials();
+  if (envCreds) {
+    const userMatch = constantTimeMatch(username.toLowerCase(), envCreds.username.toLowerCase());
+    const passMatch = constantTimeMatch(password, envCreds.password);
+    if (!userMatch || !passMatch) {
+      res.status(401).json({ error: 'Invalid credentials.' });
+      return;
+    }
+    const session = signSessionToken(envCreds.username);
+    res.json({ token: session.token, expiresAt: session.expiresAt, username: envCreds.username });
+    return;
+  }
+
+  const stored = readStoredAdminAuth();
+  if (!stored) {
+    res.status(403).json({ error: 'Admin credentials not initialized yet.' });
+    return;
+  }
+
+  const userMatch = constantTimeMatch(username.toLowerCase(), stored.username.toLowerCase());
+  const candidateHash = hashPasswordScrypt(password, stored.salt);
+  const passMatch = constantTimeMatch(candidateHash, stored.passwordHash);
+
+  if (!userMatch || !passMatch) {
+    res.status(401).json({ error: 'Invalid credentials.' });
+    return;
+  }
+
+  const session = signSessionToken(stored.username);
+  res.json({ token: session.token, expiresAt: session.expiresAt, username: stored.username });
+});
+
+// 4. Verify Admin Token
+app.get('/api/admin/me', requireAdmin, (req: Request, res: Response) => {
+  const adminUser = (req as Request & { adminUser?: string }).adminUser;
+  res.json({ authenticated: true, username: adminUser });
+});
+
+// 5. Public App Release Metadata (APK & AAB available for download on website)
+app.get('/api/app-release/latest', (_req: Request, res: Response) => {
+  const meta = readReleasesMeta();
+  const buildPublicInfo = (entry?: ReleaseEntry) => {
+    if (!entry) return null;
+    const filePath = safeInsideUploadDir(path.join(UPLOAD_DIR, entry.storedName));
+    if (!filePath || !fs.existsSync(filePath)) return null;
+    return {
+      type: entry.type,
+      fileName: entry.fileName,
+      version: entry.version,
+      releaseNotes: entry.releaseNotes,
+      sizeBytes: entry.sizeBytes,
+      uploadedAt: entry.uploadedAt,
+      downloadCount: entry.downloadCount,
+      downloadUrl: `/api/app-release/download/${entry.type}`,
+    };
+  };
+
+  res.json({
+    apk: buildPublicInfo(meta.apk),
+    aab: buildPublicInfo(meta.aab),
+  });
+});
+
+// 6. Public Download Endpoint for APK / AAB
+app.get('/api/app-release/download/:type', (req: Request, res: Response) => {
+  const rawType = req.params.type;
+  if (rawType !== 'apk' && rawType !== 'aab') {
+    res.status(400).json({ error: 'Invalid package type.' });
+    return;
+  }
+
+  const meta = readReleasesMeta();
+  const entry = meta[rawType];
+  if (!entry) {
+    res.status(404).json({ error: 'Release build not found.' });
+    return;
+  }
+
+  const targetPath = safeInsideUploadDir(path.join(UPLOAD_DIR, entry.storedName));
+  if (!targetPath || !fs.existsSync(targetPath)) {
+    res.status(404).json({ error: 'Release file not available.' });
+    return;
+  }
+
+  entry.downloadCount = (entry.downloadCount || 0) + 1;
+  meta[rawType] = entry;
+  try {
+    writeReleasesMeta(meta);
+  } catch {}
+
+  res.download(targetPath, entry.fileName);
+});
+
+// 7. Admin Chunked Upload: Init
+app.post('/api/admin/app-release/init', requireAdmin, (req: Request, res: Response) => {
+  const rawType = req.body?.fileType;
+  const rawName = typeof req.body?.fileName === 'string' ? req.body.fileName : '';
+  const version = typeof req.body?.version === 'string' ? req.body.version.trim().slice(0, 40) : '1.0.0';
+  const releaseNotes =
+    typeof req.body?.releaseNotes === 'string' ? req.body.releaseNotes.trim().slice(0, 600) : '';
+  const totalSize = Number(req.body?.totalSize) || 0;
+
+  if (rawType !== 'apk' && rawType !== 'aab') {
+    res.status(400).json({ error: 'Only .apk or .aab builds are allowed.' });
+    return;
+  }
+
+  const expectedExt = rawType === 'apk' ? '.apk' : '.aab';
+  if (!rawName.toLowerCase().endsWith(expectedExt)) {
+    res.status(400).json({ error: `File extension must match ${expectedExt}.` });
+    return;
+  }
+
+  if (totalSize <= 0 || totalSize > 300 * 1024 * 1024) {
+    res.status(400).json({ error: 'File size must be between 1 byte and 300 MB.' });
+    return;
+  }
+
+  const uploadId = crypto.randomUUID();
+  const cleanName = sanitizeFileName(rawName, expectedExt);
+  const storedName = `${rawType}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}${expectedExt}`;
+  const partPath = safeInsideUploadDir(path.join(UPLOAD_DIR, `${uploadId}.part`));
+
+  if (!partPath) {
+    res.status(400).json({ error: 'Invalid upload path.' });
+    return;
+  }
+
+  fs.writeFileSync(partPath, Buffer.alloc(0));
+
+  pendingUploads.set(uploadId, {
+    id: uploadId,
+    fileType: rawType,
+    fileName: cleanName,
+    storedName,
+    version: version || '1.0.0',
+    releaseNotes,
+    totalSize,
+    bytesReceived: 0,
+    partPath,
+    createdAt: Date.now(),
+  });
+
+  res.json({ uploadId });
+});
+
+// 8. Admin Chunked Upload: Append Binary Chunk
+app.post(
+  '/api/admin/app-release/chunk',
+  requireAdmin,
+  express.raw({ type: 'application/octet-stream', limit: '6mb' }),
+  (req: Request, res: Response) => {
+    const uploadId = String(req.headers['x-upload-id'] || '');
+    const session = pendingUploads.get(uploadId);
+    if (!session) {
+      res.status(404).json({ error: 'Upload session not found.' });
+      return;
+    }
+
+    const chunk = req.body;
+    if (!Buffer.isBuffer(chunk) || chunk.length === 0) {
+      res.status(400).json({ error: 'Empty chunk payload.' });
+      return;
+    }
+
+    if (session.bytesReceived + chunk.length > 300 * 1024 * 1024) {
+      res.status(413).json({ error: 'Upload exceeds 300 MB limit.' });
+      return;
+    }
+
+    const safePart = safeInsideUploadDir(session.partPath);
+    if (!safePart) {
+      res.status(400).json({ error: 'Invalid upload destination.' });
+      return;
+    }
+
+    fs.appendFileSync(safePart, chunk);
+    session.bytesReceived += chunk.length;
+
+    res.json({ bytesReceived: session.bytesReceived });
+  }
+);
+
+// 9. Admin Chunked Upload: Finalize
+app.post('/api/admin/app-release/complete', requireAdmin, (req: Request, res: Response) => {
+  const uploadId = typeof req.body?.uploadId === 'string' ? req.body.uploadId : '';
+  const session = pendingUploads.get(uploadId);
+  if (!session) {
+    res.status(404).json({ error: 'Upload session not found.' });
+    return;
+  }
+
+  const safePart = safeInsideUploadDir(session.partPath);
+  const finalPath = safeInsideUploadDir(path.join(UPLOAD_DIR, session.storedName));
+  if (!safePart || !finalPath || !fs.existsSync(safePart)) {
+    res.status(400).json({ error: 'Incomplete upload.' });
+    return;
+  }
+
+  const stat = fs.statSync(safePart);
+  if (stat.size === 0) {
+    res.status(400).json({ error: 'Uploaded file is empty.' });
+    return;
+  }
+
+  const meta = readReleasesMeta();
+  const prev = meta[session.fileType];
+  if (prev) {
+    const prevPath = safeInsideUploadDir(path.join(UPLOAD_DIR, prev.storedName));
+    if (prevPath && fs.existsSync(prevPath)) {
+      try {
+        fs.unlinkSync(prevPath);
+      } catch {}
+    }
+  }
+
+  fs.renameSync(safePart, finalPath);
+  pendingUploads.delete(uploadId);
+
+  const entry: ReleaseEntry = {
+    type: session.fileType,
+    fileName: session.fileName,
+    storedName: session.storedName,
+    version: session.version,
+    releaseNotes: session.releaseNotes,
+    sizeBytes: stat.size,
+    uploadedAt: new Date().toISOString(),
+    downloadCount: 0,
+  };
+
+  meta[session.fileType] = entry;
+  writeReleasesMeta(meta);
+
+  res.json({
+    success: true,
+    release: {
+      type: entry.type,
+      fileName: entry.fileName,
+      version: entry.version,
+      releaseNotes: entry.releaseNotes,
+      sizeBytes: entry.sizeBytes,
+      uploadedAt: entry.uploadedAt,
+      downloadCount: entry.downloadCount,
+      downloadUrl: `/api/app-release/download/${entry.type}`,
+    },
+  });
+});
+
+// 10. Admin Delete Release
+app.delete('/api/admin/app-release/:type', requireAdmin, (req: Request, res: Response) => {
+  const rawType = req.params.type;
+  if (rawType !== 'apk' && rawType !== 'aab') {
+    res.status(400).json({ error: 'Invalid build type.' });
+    return;
+  }
+
+  const meta = readReleasesMeta();
+  const entry = meta[rawType];
+  if (entry) {
+    const targetPath = safeInsideUploadDir(path.join(UPLOAD_DIR, entry.storedName));
+    if (targetPath && fs.existsSync(targetPath)) {
+      try {
+        fs.unlinkSync(targetPath);
+      } catch {}
+    }
+    delete meta[rawType];
+    writeReleasesMeta(meta);
+  }
+
+  res.json({ success: true });
+});
+
+// 11. Public Visit Tracker (stores anonymized visitor hash + device + page/section counts)
+app.post('/api/visits/track', (req: Request, res: Response) => {
+  const kind = req.body?.kind === 'section' ? 'section' : 'visit';
+  const rawPage = typeof req.body?.page === 'string' ? req.body.page.trim().slice(0, 64) : 'overview';
+  const page = rawPage.replace(/[^a-zA-Z0-9/_#-]/g, '') || 'overview';
+  const device: 'mobile' | 'desktop' = req.body?.device === 'mobile' ? 'mobile' : 'desktop';
+  const rawReferrer = typeof req.body?.referrer === 'string' ? req.body.referrer.trim().slice(0, 120) : 'Direct';
+  let referrer = 'Direct';
+  if (rawReferrer && rawReferrer !== 'Direct') {
+    try {
+      const parsed = new URL(rawReferrer);
+      referrer = parsed.hostname.replace(/^www\./, '') || 'Direct';
+    } catch {
+      referrer = rawReferrer.slice(0, 48);
+    }
+  }
+
+  const meta = readVisitsMeta();
+  meta.sectionCounts[page] = (meta.sectionCounts[page] || 0) + 1;
+
+  if (kind === 'visit') {
+    const rawVisitorId =
+      typeof req.body?.visitorId === 'string' && req.body.visitorId.trim().length > 0
+        ? req.body.visitorId.trim()
+        : `${req.ip || 'anon'}-${req.headers['user-agent'] || 'ua'}`;
+
+    const visitorHash = crypto.createHash('sha256').update(rawVisitorId).digest('hex').slice(0, 16);
+    const now = new Date();
+    const dateKey = now.toISOString().slice(0, 10);
+
+    meta.totalVisits += 1;
+    if (device === 'mobile') {
+      meta.mobileVisits += 1;
+    } else {
+      meta.desktopVisits += 1;
+    }
+
+    if (!meta.uniqueVisitorHashes.includes(visitorHash)) {
+      meta.uniqueVisitorHashes.push(visitorHash);
+      if (meta.uniqueVisitorHashes.length > 5000) {
+        meta.uniqueVisitorHashes = meta.uniqueVisitorHashes.slice(-5000);
+      }
+    }
+
+    const dayBucket = meta.daily[dateKey] || { visits: 0, mobile: 0, desktop: 0 };
+    dayBucket.visits += 1;
+    if (device === 'mobile') {
+      dayBucket.mobile += 1;
+    } else {
+      dayBucket.desktop += 1;
+    }
+    meta.daily[dateKey] = dayBucket;
+
+    const sortedDates = Object.keys(meta.daily).sort();
+    if (sortedDates.length > 60) {
+      for (const oldKey of sortedDates.slice(0, sortedDates.length - 60)) {
+        delete meta.daily[oldKey];
+      }
+    }
+
+    meta.referrerCounts[referrer] = (meta.referrerCounts[referrer] || 0) + 1;
+
+    meta.recentVisits.unshift({
+      id: crypto.randomUUID(),
+      timestamp: now.toISOString(),
+      page,
+      device,
+      referrer,
+      visitorHash,
+    });
+    if (meta.recentVisits.length > 50) {
+      meta.recentVisits = meta.recentVisits.slice(0, 50);
+    }
+  }
+
+  try {
+    writeVisitsMeta(meta);
+  } catch {}
+
+  res.status(201).json({ recorded: true });
+});
+
+// 12. Admin Analytics & Visits Summary
+app.get('/api/admin/visits', requireAdmin, (_req: Request, res: Response) => {
+  const meta = readVisitsMeta();
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const todayVisits = meta.daily[todayKey]?.visits || 0;
+
+  const last30Days: Array<{
+    date: string;
+    label: string;
+    visits: number;
+    mobile: number;
+    desktop: number;
+  }> = [];
+
+  for (let offset = 29; offset >= 0; offset--) {
+    const d = new Date(Date.now() - offset * 24 * 60 * 60 * 1000);
+    const key = d.toISOString().slice(0, 10);
+    const label = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const bucket = meta.daily[key] || { visits: 0, mobile: 0, desktop: 0 };
+    last30Days.push({
+      date: key,
+      label,
+      visits: bucket.visits,
+      mobile: bucket.mobile,
+      desktop: bucket.desktop,
+    });
+  }
+
+  const last7Days = last30Days.slice(-7);
+
+  let peakDay: { label: string; visits: number } | null = null;
+  let sum30 = 0;
+  let activeDays = 0;
+  for (const day of last30Days) {
+    sum30 += day.visits;
+    if (day.visits > 0) activeDays += 1;
+    if (!peakDay || day.visits > peakDay.visits) {
+      peakDay = { label: day.label, visits: day.visits };
+    }
+  }
+
+  const avgDailyVisits = activeDays > 0 ? Number((sum30 / activeDays).toFixed(1)) : 0;
+
+  const topSections = Object.entries(meta.sectionCounts)
+    .map(([section, count]) => ({ section, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 8);
+
+  const totalSectionViews = Object.values(meta.sectionCounts).reduce((acc, n) => acc + n, 0);
+
+  const topReferrers = Object.entries(meta.referrerCounts)
+    .map(([source, count]) => ({ source, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 6);
+
+  res.json({
+    totalVisits: meta.totalVisits,
+    todayVisits,
+    uniqueVisitors: meta.uniqueVisitorHashes.length,
+    mobileVisits: meta.mobileVisits,
+    desktopVisits: meta.desktopVisits,
+    totalSectionViews,
+    avgDailyVisits,
+    peakDay: peakDay && peakDay.visits > 0 ? peakDay : null,
+    last7Days,
+    last30Days,
+    topSections,
+    topReferrers,
+    recentVisits: meta.recentVisits.slice(0, 25),
+  });
+});
+
+async function startServer() {
+  const httpServer = http.createServer(app);
+
+  if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: {
+        middlewareMode: true,
+        hmr: { server: httpServer },
+        watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(process.cwd(), 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (req: Request, res: Response, next: NextFunction) => {
+      if (req.path.startsWith('/api/')) {
+        next();
+        return;
+      }
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  httpServer.listen(PORT, '0.0.0.0', () => {
+    console.log(`Server listening on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer();

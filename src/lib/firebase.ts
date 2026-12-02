@@ -6,6 +6,7 @@ import {
   doc,
   setDoc,
   getDocs,
+  getDocFromServer,
   query,
   orderBy,
   limit,
@@ -21,6 +22,45 @@ const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 
 // Use the explicit firestoreDatabaseId if provided
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId || '(default)');
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+}
+
+export function logFirestoreDiagnostic(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): void {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    operationType,
+    path,
+  };
+  console.error('Firestore Error:', JSON.stringify(errInfo));
+}
+
+async function testFirestoreConnection(): Promise<void> {
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Please check your Firebase configuration.');
+    }
+  }
+}
+testFirestoreConnection();
 
 export interface UserVipRecord {
   email: string;
@@ -328,3 +368,133 @@ export async function getRecentSubscribersCount(): Promise<number> {
     return 24;
   }
 }
+
+export interface VipSubscriberRecord {
+  id: string;
+  email: string;
+  name: string;
+  vipCode: string;
+  tier: string;
+  durationDays: number;
+  createdAt: Date;
+  platform: string;
+  appUrl: string;
+}
+
+// Real-time subscription to VIP code recipients for Admin overview
+export function subscribeToVipSubscribers(
+  onUpdate: (subscribers: VipSubscriberRecord[]) => void
+): Unsubscribe {
+  try {
+    const q = query(collection(db, 'vip_subscribers'), orderBy('createdAt', 'desc'), limit(250));
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        const list: VipSubscriberRecord[] = [];
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          list.push({
+            id: docSnap.id,
+            email: data.email || docSnap.id,
+            name: data.name || 'Honored Believer',
+            vipCode: data.vipCode || '',
+            tier: data.tier || '1-Month Free VIP',
+            durationDays: typeof data.durationDays === 'number' ? data.durationDays : 30,
+            createdAt: data.createdAt?.toDate?.() || new Date(),
+            platform: data.platform || 'web-and-android-apk',
+            appUrl: data.appUrl || 'https://dulcet-taffy-dd152b.netlify.app/#/home',
+          });
+        });
+        onUpdate(list);
+      },
+      (error) => {
+        console.error('Firestore vip_subscribers listener error:', error);
+        onUpdate([]);
+      }
+    );
+  } catch (error) {
+    console.error('Error creating vip_subscribers listener:', error);
+    onUpdate([]);
+    return () => {};
+  }
+}
+
+// Delete a VIP subscriber record from Firestore
+export async function deleteVipSubscriberFromFirestore(subscriberId: string) {
+  try {
+    const docRef = doc(db, 'vip_subscribers', subscriberId);
+    await deleteDoc(docRef);
+    return { success: true };
+  } catch (error) {
+    logFirestoreDiagnostic(error, OperationType.DELETE, `vip_subscribers/${subscriberId}`);
+    return { success: false, error };
+  }
+}
+
+export interface SiteVisitRecord {
+  id: string;
+  page: string;
+  device: 'mobile' | 'desktop';
+  referrer: string;
+  visitorTag: string;
+  createdAt: Date;
+}
+
+// Log a site visit to Firestore for persistent analytics
+export async function logSiteVisitToFirestore(visit: {
+  page: string;
+  device: 'mobile' | 'desktop';
+  referrer: string;
+  visitorTag: string;
+}) {
+  try {
+    await addDoc(collection(db, 'site_visits'), {
+      page: visit.page.slice(0, 64),
+      device: visit.device,
+      referrer: visit.referrer.slice(0, 120) || 'Direct',
+      visitorTag: visit.visitorTag.slice(0, 32),
+      createdAt: serverTimestamp(),
+    });
+    return { success: true };
+  } catch (error) {
+    logFirestoreDiagnostic(error, OperationType.CREATE, 'site_visits');
+    return { success: false, error };
+  }
+}
+
+// Real-time subscription to persisted site visits
+export function subscribeToSiteVisits(
+  onUpdate: (visits: SiteVisitRecord[]) => void
+): Unsubscribe {
+  try {
+    const q = query(collection(db, 'site_visits'), orderBy('createdAt', 'desc'), limit(500));
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        const list: SiteVisitRecord[] = [];
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          list.push({
+            id: docSnap.id,
+            page: data.page || 'overview',
+            device: data.device === 'mobile' ? 'mobile' : 'desktop',
+            referrer: data.referrer || 'Direct',
+            visitorTag: data.visitorTag || 'visitor',
+            createdAt: data.createdAt?.toDate?.() || new Date(),
+          });
+        });
+        onUpdate(list);
+      },
+      (error) => {
+        logFirestoreDiagnostic(error, OperationType.LIST, 'site_visits');
+        onUpdate([]);
+      }
+    );
+  } catch (error) {
+    logFirestoreDiagnostic(error, OperationType.LIST, 'site_visits');
+    onUpdate([]);
+    return () => {};
+  }
+}
+
+

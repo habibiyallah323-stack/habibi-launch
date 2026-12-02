@@ -1,5 +1,5 @@
 import React from 'react';
-import { Mail, Phone, MessageCircle, Eye, Gift, ExternalLink, Music } from 'lucide-react';
+import { Mail, Phone, MessageCircle, Eye, Gift, ExternalLink, Music, Download, Lock } from 'lucide-react';
 import { sereneAudio } from '../utils/audioPlayer';
 import { OFFICIAL_INQUIRIES_EMAIL } from '../lib/firebase';
 import {
@@ -11,6 +11,7 @@ import {
   THEME_SONG_YOUTUBE_URL,
 } from '../navigation';
 import { OFFICIAL_PHONE_NUMBER, OFFICIAL_PHONE_DIAL, OFFICIAL_WHATSAPP_LINK } from './InquiryModal';
+import { AppReleasesMap } from '../types';
 
 interface FooterProps {
   onOpenVipModal: () => void;
@@ -18,6 +19,8 @@ interface FooterProps {
   onOpenInquiryModal?: (category?: string, tab?: 'send' | 'inbox') => void;
   onOpenSplash?: () => void;
   onSelectSection?: (sectionId: SectionId) => void;
+  appReleases: AppReleasesMap;
+  onOpenAdmin: () => void;
 }
 
 export const Footer: React.FC<FooterProps> = ({
@@ -26,6 +29,8 @@ export const Footer: React.FC<FooterProps> = ({
   onOpenInquiryModal,
   onOpenSplash,
   onSelectSection,
+  appReleases,
+  onOpenAdmin,
 }) => {
   return (
     <footer className="bg-[#07110e] border-t border-[#1a352a] text-[#9cb5a8] pt-12 pb-16 sm:pb-10">
@@ -78,6 +83,26 @@ export const Footer: React.FC<FooterProps> = ({
               >
                 <span>Play Store APK</span>
               </a>
+              {appReleases.apk && (
+                <a
+                  href={appReleases.apk.downloadUrl}
+                  download={appReleases.apk.fileName}
+                  className="px-3.5 py-2 rounded-xl text-xs font-semibold text-[#fce09b] bg-[#0f2b1f] hover:bg-[#194231] border border-[#dfb15b]/50 flex items-center gap-1.5"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download APK (v{appReleases.apk.version})</span>
+                </a>
+              )}
+              {appReleases.aab && (
+                <a
+                  href={appReleases.aab.downloadUrl}
+                  download={appReleases.aab.fileName}
+                  className="px-3.5 py-2 rounded-xl text-xs font-semibold text-[#85e3b3] bg-[#0e1e17] hover:bg-[#163024] border border-[#34d399]/40 flex items-center gap-1.5"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>AAB Bundle</span>
+                </a>
+              )}
               <button
                 type="button"
                 onClick={onOpenVipModal}
@@ -183,16 +208,27 @@ export const Footer: React.FC<FooterProps> = ({
         </div>
 
         {/* Bottom Copyright */}
-        <div className="pt-6 border-t border-[#1a352a] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#6a8779]">
-          <span>© {new Date().getFullYear()} Muslim Habibi · ALOHA &amp; Firdaws Sanctuary</span>
-          <a
-            href={LIVE_APP_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-mono text-[#8fa89b] hover:text-[#dfb15b] transition-colors"
-          >
-            dulcet-taffy-dd152b.netlify.app/#/home
-          </a>
+        <div className="pt-6 pb-8 sm:pb-0 border-t border-[#1a352a] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#6a8779]">
+          <span className="text-center sm:text-left">© {new Date().getFullYear()} Muslim Habibi · ALOHA &amp; Firdaws Sanctuary</span>
+          <div className="flex items-center gap-2">
+            <a
+              href={LIVE_APP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-mono text-[#8fa89b] hover:text-[#dfb15b] transition-colors py-2"
+            >
+              dulcet-taffy-dd152b.netlify.app/#/home
+            </a>
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              aria-label="Owner Access"
+              title="Owner Access"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#6a8779] opacity-65 hover:opacity-100 hover:text-[#dfb15b] hover:bg-[#0e1e17] transition-all cursor-pointer"
+            >
+              <Lock className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       </div>
     </footer>

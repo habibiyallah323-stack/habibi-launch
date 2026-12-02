@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { CinemaProvider } from './context/CinemaContext';
 import { Navbar } from './components/Navbar';
@@ -11,9 +11,51 @@ import { InquiryModal } from './components/InquiryModal';
 import { ThemeSelectorModal } from './components/ThemeSelectorModal';
 import { MobileSidebar } from './components/MobileSidebar';
 import { AlohaSplashScreen } from './components/AlohaSplashScreen';
-import { VipPass } from './types';
+import {
+  AdminDashboardPage,
+  AdminSession,
+  AdminPageId,
+} from './components/AdminDashboardPage';
+import { VipPass, AppReleasesMap } from './types';
 import { getSavedVipPass } from './utils/vipPass';
 import { SectionId, GENERAL_MOSQUE_BG } from './navigation';
+import { logSiteVisitToFirestore } from './lib/firebase';
+import { OfflineIndicator } from './components/OfflineIndicator';
+
+const VISITOR_TAG_STORAGE_KEY = 'muslim_habibi_visitor_tag';
+const SESSION_VISIT_KEY = 'muslim_habibi_session_visit_logged';
+
+function getOrCreateVisitorTag(): string {
+  try {
+    const existing = localStorage.getItem(VISITOR_TAG_STORAGE_KEY);
+    if (existing) return existing;
+    const tag = `mh-${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem(VISITOR_TAG_STORAGE_KEY, tag);
+    return tag;
+  } catch {
+    return `mh-${Math.random().toString(36).slice(2, 10)}`;
+  }
+}
+
+function parseAdminHash(hash: string): { isAdmin: boolean; page: AdminPageId } {
+  const clean = hash.toLowerCase();
+  if (clean === '#admin' || clean === '#admin/') {
+    return { isAdmin: true, page: 'overview' };
+  }
+  if (clean === '#admin/vip') {
+    return { isAdmin: true, page: 'vip' };
+  }
+  if (clean === '#admin/releases') {
+    return { isAdmin: true, page: 'releases' };
+  }
+  if (clean === '#admin/inquiries') {
+    return { isAdmin: true, page: 'inquiries' };
+  }
+  if (clean.startsWith('#admin/')) {
+    return { isAdmin: true, page: 'overview' };
+  }
+  return { isAdmin: false, page: 'overview' };
+}
 
 interface AppContentProps {
   isSplashOpen: boolean;
@@ -32,12 +74,134 @@ function AppContent({ isSplashOpen, setIsSplashOpen }: AppContentProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
   const [splashAutoDismiss, setSplashAutoDismiss] = useState<boolean>(true);
 
+  const initialRoute =
+    typeof window !== 'undefined'
+      ? parseAdminHash(window.location.hash)
+      : { isAdmin: false, page: 'overview' as AdminPageId };
+  const [isAdminView, setIsAdminView] = useState<boolean>(initialRoute.isAdmin);
+  const [adminPage, setAdminPage] = useState<AdminPageId>(initialRoute.page);
+  const [adminSession, setAdminSession] = useState<AdminSession | null>(null);
+  const [appReleases, setAppReleases] = useState<AppReleasesMap>({ apk: null, aab: null });
+
+  const refreshReleases = useCallback(async () => {
+    try {
+      const res = await fetch('/api/app-release/latest');
+      if (!res.ok) return;
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) return;
+      const data = (await res.json()) as AppReleasesMap;
+      setAppReleases({
+        apk: data.apk || null,
+        aab: data.aab || null,
+      });
+    } catch {
+      // Gracefully ignore when offline or restarting
+    }
+  }, []);
+
   useEffect(() => {
     const saved = getSavedVipPass();
     if (saved) {
       setVipPass(saved);
     }
+    refreshReleases();
+  }, [refreshReleases]);
+
+  // Log real public site visit once per session to Express analytics & Firestore
+  useEffect(() => {
+    if (isAdminView) return;
+    try {
+      if (sessionStorage.getItem(SESSION_VISIT_KEY)) return;
+      sessionStorage.setItem(SESSION_VISIT_KEY, '1');
+    } catch {}
+
+    const device: 'mobile' | 'desktop' =
+      typeof window !== 'undefined' && window.innerWidth < 768 ? 'mobile' : 'desktop';
+    const referrer =
+      typeof document !== 'undefined' && document.referrer
+        ? document.referrer
+        : 'Direct';
+    const visitorId = getOrCreateVisitorTag();
+    const initialSection = window.location.hash.replace('#', '') || 'overview';
+
+    fetch('/api/visits/track', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        kind: 'visit',
+        page: initialSection,
+        device,
+        referrer,
+        visitorId,
+      }),
+    }).catch(() => {});
+
+    logSiteVisitToFirestore({
+      page: initialSection,
+      device,
+      referrer,
+      visitorTag: visitorId,
+    }).catch(() => {});
+  }, [isAdminView]);
+
+  const openAdminPage = useCallback(
+    (page: AdminPageId = 'overview') => {
+      setIsSplashOpen(false);
+      setAdminPage(page);
+      setIsAdminView(true);
+      const nextHash = page === 'overview' ? '#admin' : `#admin/${page}`;
+      if (window.location.hash !== nextHash) {
+        window.history.replaceState(
+          null,
+          '',
+          window.location.pathname + window.location.search + nextHash
+        );
+      }
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    },
+    [setIsSplashOpen]
+  );
+
+  const exitAdminPage = useCallback(() => {
+    setIsAdminView(false);
+    if (window.location.hash.toLowerCase().startsWith('#admin')) {
+      window.history.replaceState(
+        null,
+        '',
+        window.location.pathname + window.location.search
+      );
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
+
+  // Discreet owner access via #admin hash or Ctrl+Shift+A / Cmd+Shift+A
+  useEffect(() => {
+    const syncHash = () => {
+      const parsed = parseAdminHash(window.location.hash);
+      if (parsed.isAdmin) {
+        setIsSplashOpen(false);
+        setAdminPage(parsed.page);
+        setIsAdminView(true);
+      } else {
+        setIsAdminView(false);
+      }
+    };
+    syncHash();
+    window.addEventListener('hashchange', syncHash);
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        openAdminPage('overview');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      window.removeEventListener('hashchange', syncHash);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [openAdminPage, setIsSplashOpen]);
 
   const handleSelectSection = (sectionId: SectionId) => {
     setActiveSection(sectionId);
@@ -45,13 +209,27 @@ function AppContent({ isSplashOpen, setIsSplashOpen }: AppContentProps) {
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
+    const device: 'mobile' | 'desktop' =
+      typeof window !== 'undefined' && window.innerWidth < 768 ? 'mobile' : 'desktop';
+    fetch('/api/visits/track', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        kind: 'section',
+        page: sectionId,
+        device,
+      }),
+    }).catch(() => {});
   };
 
   const handlePassGenerated = (newPass: VipPass | null) => {
     setVipPass(newPass);
   };
 
-  const handleOpenInquiry = (category: string = 'General Inquiry', tab: 'send' | 'inbox' = 'send') => {
+  const handleOpenInquiry = (
+    category: string = 'General Inquiry',
+    tab: 'send' | 'inbox' = 'send'
+  ) => {
     setInquiryCategory(category);
     setInquiryTab(tab);
     setIsInquiryModalOpen(true);
@@ -61,6 +239,29 @@ function AppContent({ isSplashOpen, setIsSplashOpen }: AppContentProps) {
     setSplashAutoDismiss(false);
     setIsSplashOpen(true);
   };
+
+  // Full-Page Admin System
+  if (isAdminView) {
+    return (
+      <AdminDashboardPage
+        session={adminSession}
+        onSessionChange={setAdminSession}
+        appReleases={appReleases}
+        onReleasesChanged={refreshReleases}
+        initialPage={adminPage}
+        onNavigatePage={(page) => {
+          setAdminPage(page);
+          const nextHash = page === 'overview' ? '#admin' : `#admin/${page}`;
+          window.history.replaceState(
+            null,
+            '',
+            window.location.pathname + window.location.search + nextHash
+          );
+        }}
+        onExitAdmin={exitAdminPage}
+      />
+    );
+  }
 
   return (
     <div
@@ -128,13 +329,16 @@ function AppContent({ isSplashOpen, setIsSplashOpen }: AppContentProps) {
           onOpenLiveAppModal={() => setIsLiveAppModalOpen(true)}
           onOpenInquiryModal={handleOpenInquiry}
           onOpenSplash={handleReopenSplash}
+          onOpenAdmin={() => openAdminPage('overview')}
           vipPass={vipPass}
+          appReleases={appReleases}
         />
 
         {/* Promotional Showcase Main Content */}
         <main className="flex-1">
           <PromoShowcase
             vipPass={vipPass}
+            appReleases={appReleases}
             onOpenVipModal={() => setIsVipModalOpen(true)}
             onOpenLiveAppModal={() => setIsLiveAppModalOpen(true)}
             onOpenInquiryModal={handleOpenInquiry}
@@ -149,10 +353,13 @@ function AppContent({ isSplashOpen, setIsSplashOpen }: AppContentProps) {
           onOpenInquiryModal={handleOpenInquiry}
           onOpenSplash={handleReopenSplash}
           onSelectSection={handleSelectSection}
+          appReleases={appReleases}
+          onOpenAdmin={() => openAdminPage('overview')}
         />
 
         {/* Theme Song & Serene Soundscape Audio Dock */}
         <ThemeSongPlayer isSplashOpen={isSplashOpen} />
+        <OfflineIndicator />
 
         {/* Modals */}
         <ThemeSelectorModal />

@@ -10,9 +10,15 @@ import {
   ExternalLink,
   MapPin,
 } from 'lucide-react';
-import { useCinema } from '../context/CinemaContext';
+import { useCinema, NarratorStyle } from '../context/CinemaContext';
 import { ISLAMIC_LANDMARKS, LIVE_APP_URL } from '../navigation';
 import { sereneAudio } from '../utils/audioPlayer';
+
+const VOICE_STYLES: Array<{ id: NarratorStyle; label: string }> = [
+  { id: 'storyteller', label: 'Storyteller' },
+  { id: 'warm-guide', label: 'Warm Guide' },
+  { id: 'scholar', label: 'Calm Scholar' },
+];
 
 export const CinematicTalkSection: React.FC = () => {
   const {
@@ -22,6 +28,8 @@ export const CinematicTalkSection: React.FC = () => {
     isPlaying,
     isVoiceEnabled,
     speechSpeed,
+    narratorStyle,
+    activeVoiceName,
     spokenWordIndex,
     progressPercent,
     isSpeechSpeaking,
@@ -31,10 +39,11 @@ export const CinematicTalkSection: React.FC = () => {
     goToScene,
     toggleVoice,
     setSpeechSpeed,
+    setNarratorStyle,
   } = useCinema();
 
   const landmark = ISLAMIC_LANDMARKS[currentSceneIndex % ISLAMIC_LANDMARKS.length];
-  const words = currentScene.narration.split(' ');
+  const words = currentScene.narration.split(/\s+/).filter(Boolean);
   const speeds = [0.85, 0.92, 1.0, 1.15];
 
   return (
@@ -109,22 +118,45 @@ export const CinematicTalkSection: React.FC = () => {
                   </span>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={toggleVoice}
-                  className={`px-3 py-1.5 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer backdrop-blur-md ${
-                    isVoiceEnabled
-                      ? 'bg-[#1b4332]/85 border-[#34d399]/50 text-[#85e3b3]'
-                      : 'bg-[#091310]/75 border-[#2d5a47] text-[#cbdcd3]'
-                  }`}
-                >
-                  {isVoiceEnabled ? (
-                    <Volume2 className="w-3.5 h-3.5" />
-                  ) : (
-                    <VolumeX className="w-3.5 h-3.5" />
-                  )}
-                  <span>{isVoiceEnabled ? (isSpeechSpeaking ? 'Speaking' : 'Voice On') : 'Voice Off'}</span>
-                </button>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <div className="flex items-center gap-1 p-1 rounded-xl bg-[#091310]/80 border border-[#244c3b]">
+                    {VOICE_STYLES.map((style) => (
+                      <button
+                        key={style.id}
+                        type="button"
+                        onClick={() => {
+                          sereneAudio.playClickSound();
+                          setNarratorStyle(style.id);
+                        }}
+                        className={`min-h-[36px] sm:min-h-[32px] px-2.5 py-1.5 rounded-lg text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                          narratorStyle === style.id
+                            ? 'bg-[#1b4332] text-[#fce09b]'
+                            : 'text-[#9cb5a8] hover:text-[#ffffff]'
+                        }`}
+                      >
+                        {style.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={toggleVoice}
+                    title={`Active voice: ${activeVoiceName}`}
+                    className={`min-h-[44px] px-3 py-1.5 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer backdrop-blur-md whitespace-nowrap shrink-0 ${
+                      isVoiceEnabled
+                        ? 'bg-[#1b4332]/85 border-[#34d399]/50 text-[#85e3b3]'
+                        : 'bg-[#091310]/75 border-[#2d5a47] text-[#cbdcd3]'
+                    }`}
+                  >
+                    {isVoiceEnabled ? (
+                      <Volume2 className="w-3.5 h-3.5" />
+                    ) : (
+                      <VolumeX className="w-3.5 h-3.5" />
+                    )}
+                    <span>{isVoiceEnabled ? (isSpeechSpeaking ? 'Narrating' : 'Story Voice') : 'Muted'}</span>
+                  </button>
+                </div>
               </div>
 
               {/* Center Narration & Titles */}
@@ -180,7 +212,7 @@ export const CinematicTalkSection: React.FC = () => {
                     <button
                       type="button"
                       onClick={prevScene}
-                      className="w-10 h-10 rounded-xl bg-[#0a1c14]/85 hover:bg-[#173327] border border-[#2d5a47] flex items-center justify-center text-[#f5f8f6] transition-colors cursor-pointer"
+                      className="min-w-[44px] min-h-[44px] rounded-xl bg-[#0a1c14]/85 hover:bg-[#173327] border border-[#2d5a47] flex items-center justify-center text-[#f5f8f6] transition-colors cursor-pointer"
                       aria-label="Previous Scene"
                     >
                       <SkipBack className="w-4 h-4" />
@@ -188,7 +220,7 @@ export const CinematicTalkSection: React.FC = () => {
                     <button
                       type="button"
                       onClick={togglePlay}
-                      className="px-4 h-10 rounded-xl bg-[#dfb15b] hover:bg-[#fce09b] text-[#08120e] font-semibold text-xs flex items-center gap-2 transition-colors cursor-pointer"
+                      className="px-4 min-h-[44px] rounded-xl bg-[#dfb15b] hover:bg-[#fce09b] text-[#08120e] font-semibold text-xs flex items-center gap-2 transition-colors cursor-pointer"
                     >
                       {isPlaying ? (
                         <>
@@ -205,7 +237,7 @@ export const CinematicTalkSection: React.FC = () => {
                     <button
                       type="button"
                       onClick={nextScene}
-                      className="w-10 h-10 rounded-xl bg-[#0a1c14]/85 hover:bg-[#173327] border border-[#2d5a47] flex items-center justify-center text-[#f5f8f6] transition-colors cursor-pointer"
+                      className="min-w-[44px] min-h-[44px] rounded-xl bg-[#0a1c14]/85 hover:bg-[#173327] border border-[#2d5a47] flex items-center justify-center text-[#f5f8f6] transition-colors cursor-pointer"
                       aria-label="Next Scene"
                     >
                       <SkipForward className="w-4 h-4" />
@@ -222,7 +254,7 @@ export const CinematicTalkSection: React.FC = () => {
                           sereneAudio.playClickSound();
                           setSpeechSpeed(spd);
                         }}
-                        className={`px-2 py-1 rounded-lg text-[11px] font-mono transition-colors cursor-pointer ${
+                        className={`min-h-[36px] min-w-[40px] px-2 py-1 rounded-lg text-[11px] font-mono transition-colors cursor-pointer ${
                           speechSpeed === spd
                             ? 'bg-[#1b4332] text-[#dfb15b] font-semibold'
                             : 'text-[#cbdcd3] hover:text-[#ffffff]'

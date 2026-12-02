@@ -107,3 +107,26 @@ export function saveVipPass(userName: string, userEmail: string): VipPass {
 
   return newPass;
 }
+
+export function getLocalVipRegistry(): VipPass[] {
+  try {
+    const raw = localStorage.getItem(VIP_REGISTRY_KEY);
+    const list: VipPass[] = [];
+    if (raw) {
+      const parsed = JSON.parse(raw) as Record<string, VipPass>;
+      Object.values(parsed).forEach((entry) => {
+        if (entry?.code && entry?.userEmail) {
+          list.push(entry);
+        }
+      });
+    }
+    const current = getSavedVipPass();
+    if (current && !list.some((item) => item.userEmail === current.userEmail)) {
+      list.push(current);
+    }
+    return list;
+  } catch {
+    return [];
+  }
+}
+

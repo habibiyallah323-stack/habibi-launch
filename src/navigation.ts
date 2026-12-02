@@ -20,7 +20,12 @@ export const GENERAL_MOSQUE_BG = '/assets/aistudio/image_6282fe1f.png';
 export const MUSLIM_HABIBI_APP_ICON = muslimHabibiAppIconImg;
 export const MUSLIM_HABIBI_POSTER = muslimHabibiPosterImg;
 
-export type SectionId = 'overview' | 'cinematic-talk' | 'highlights' | 'live-preview';
+export type SectionId =
+  | 'overview'
+  | 'cinematic-talk'
+  | 'highlights'
+  | 'download-app'
+  | 'live-preview';
 
 export interface PromoSectionLink {
   id: SectionId;
@@ -31,6 +36,7 @@ export const PROMO_SECTIONS: PromoSectionLink[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'cinematic-talk', label: 'Cinematic Talk' },
   { id: 'highlights', label: 'Highlights' },
+  { id: 'download-app', label: 'Download App' },
   { id: 'live-preview', label: 'Live Preview' },
 ];
 

@@ -16,6 +16,8 @@ import {
   ArrowUpRight,
   Download,
   Lock,
+  Package,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   LIVE_APP_URL,
@@ -26,15 +28,17 @@ import {
   GENERAL_MOSQUE_BG,
   ISLAMIC_LANDMARKS,
 } from '../navigation';
-import { VipPass } from '../types';
+import { VipPass, AppReleasesMap } from '../types';
 import { CinematicTalkSection } from './CinematicTalkSection';
 import { PrayerTimesWidget } from './PrayerTimesWidget';
 import { OFFICIAL_INQUIRIES_EMAIL } from '../lib/firebase';
 import { OFFICIAL_PHONE_NUMBER, OFFICIAL_PHONE_DIAL, OFFICIAL_WHATSAPP_LINK } from './InquiryModal';
 import { sereneAudio } from '../utils/audioPlayer';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface PromoShowcaseProps {
   vipPass: VipPass | null;
+  appReleases: AppReleasesMap;
   onOpenVipModal: () => void;
   onOpenLiveAppModal: () => void;
   onOpenInquiryModal: (category?: string, tab?: 'send' | 'inbox') => void;
@@ -111,6 +115,7 @@ const SANCTUARY_GALLERY = [
 
 export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
   vipPass,
+  appReleases,
   onOpenVipModal,
   onOpenLiveAppModal,
   onOpenInquiryModal,
@@ -118,6 +123,11 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
 }) => {
   const [previewDevice, setPreviewDevice] = useState<'mobile' | 'tablet' | 'desktop'>('mobile');
   const [iframeKey, setIframeKey] = useState<number>(0);
+
+  const formatBuildSize = (bytes: number) =>
+    bytes >= 1024 * 1024
+      ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+      : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
   const scrollToSection = (id: string) => {
     sereneAudio.playClickSound();
@@ -130,7 +140,7 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
   return (
     <div className="space-y-0">
       {/* 1. Hero Showcase Advertising Web App & Google Play APK */}
-      <section id="overview" className="relative pt-22 pb-14 sm:pt-30 sm:pb-22 overflow-hidden">
+      <section id="overview" className="relative pt-20 pb-12 sm:pt-28 sm:pb-20 overflow-hidden">
         {/* Luminous General Mosque Backdrop (User-Shared Masjid an-Nabawi Image) */}
         <div className="absolute inset-0 pointer-events-none">
           <img
@@ -191,6 +201,32 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
                   <span>Google Play APK</span>
                 </a>
 
+                {appReleases.apk && (
+                  <a
+                    href={appReleases.apk.downloadUrl}
+                    download={appReleases.apk.fileName}
+                    onClick={() => sereneAudio.playClickSound()}
+                    className="w-full sm:w-auto justify-center px-5 py-3.5 rounded-xl bg-[#0f2b1f]/95 hover:bg-[#194231] border border-[#dfb15b]/60 text-[#fce09b] font-semibold text-sm flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Download className="w-4 h-4 text-[#dfb15b]" />
+                    <span>
+                      Download APK (v{appReleases.apk.version} · {formatBuildSize(appReleases.apk.sizeBytes)})
+                    </span>
+                  </a>
+                )}
+
+                {appReleases.aab && (
+                  <a
+                    href={appReleases.aab.downloadUrl}
+                    download={appReleases.aab.fileName}
+                    onClick={() => sereneAudio.playClickSound()}
+                    className="w-full sm:w-auto justify-center px-4 py-3.5 rounded-xl bg-[#0d2219]/90 hover:bg-[#163628] border border-[#34d399]/40 text-[#85e3b3] font-semibold text-xs flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>AAB Bundle (v{appReleases.aab.version})</span>
+                  </a>
+                )}
+
                 <button
                   type="button"
                   onClick={() => scrollToSection('live-preview')}
@@ -224,7 +260,7 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
                     sereneAudio.playClickSound();
                     onOpenVipModal();
                   }}
-                  className="w-full sm:w-auto justify-center px-4 py-2.5 rounded-xl bg-[#091812] hover:bg-[#163024] border border-[#dfb15b]/55 text-[#fce09b] font-semibold text-xs flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="w-full sm:w-auto min-h-[44px] justify-center px-4 py-2.5 rounded-xl bg-[#091812] hover:bg-[#163024] border border-[#dfb15b]/55 text-[#fce09b] font-semibold text-xs flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Gift className="w-3.5 h-3.5" />
                   <span>{vipPass ? vipPass.code : 'Get 1-Month Code'}</span>
@@ -335,7 +371,7 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
                   <p className="text-sm text-[#e8f0eb] leading-relaxed">{item.description}</p>
                 </div>
 
-                <div className="relative z-10">
+                <div className="relative z-10 flex flex-wrap items-center gap-3">
                   <a
                     href={LIVE_APP_URL}
                     target="_blank"
@@ -345,6 +381,16 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
                     <span>Explore in Muslim Habibi</span>
                     <ArrowUpRight className="w-3.5 h-3.5" />
                   </a>
+                  {item.num === '06.' && appReleases.apk && (
+                    <a
+                      href={appReleases.apk.downloadUrl}
+                      download={appReleases.apk.fileName}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#fce09b] hover:underline"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Download Direct APK</span>
+                    </a>
+                  )}
                 </div>
               </div>
             ))}
@@ -438,7 +484,237 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
         </div>
       </section>
 
-      {/* 4. Interactive Live App Preview & 1-Month Free Code Conversion Band */}
+      {/* 4. Dedicated App Download Hub (Direct APK, AAB Bundle, Google Play & Web) */}
+      <section
+        id="download-app"
+        className="py-14 sm:py-20 border-t border-[#234b39]/70 bg-[#081510]/65 backdrop-blur-xs"
+      >
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div className="space-y-2 max-w-2xl">
+              <div className="flex items-center gap-2 text-xs font-mono text-[#85e3b3]">
+                <span>Direct Mobile Distribution</span>
+                <span aria-hidden="true">·</span>
+                <span>Android APK, AAB &amp; Web App</span>
+              </div>
+              <h2 className="font-display font-bold text-2xl sm:text-4xl text-[#f5f8f6] tracking-tight">
+                Download Muslim Habibi From the Site
+              </h2>
+              <p className="text-sm sm:text-base text-[#dbe7e0] leading-relaxed">
+                Install the Android APK directly onto your phone, grab the signed AAB release bundle, or launch immediately in your browser and on Google Play.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            {/* Primary Direct APK Installer Card */}
+            <div className="lg:col-span-7 relative overflow-hidden rounded-3xl border border-[#dfb15b]/55 bg-[#0e2219] p-6 sm:p-8 flex flex-col justify-between gap-6 shadow-lg">
+              <img
+                src={ISLAMIC_LANDMARKS[0].image}
+                alt=""
+                aria-hidden="true"
+                className="absolute inset-0 w-full h-full object-cover opacity-38"
+                referrerPolicy="no-referrer"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#07130e]/94 via-[#091b14]/82 to-[#0a1e16]/55" />
+
+              <div className="relative z-10 space-y-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex items-center gap-3.5">
+                    <div className="w-12 h-12 rounded-2xl bg-[#163829] border border-[#dfb15b]/60 flex items-center justify-center shrink-0">
+                      <Smartphone className="w-6 h-6 text-[#fce09b]" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-mono text-[#fce09b]">
+                        Direct Android Package · .APK
+                      </div>
+                      <h3 className="font-display font-bold text-xl sm:text-2xl text-[#ffffff]">
+                        Muslim Habibi Android APK
+                      </h3>
+                    </div>
+                  </div>
+                </div>
+
+                {appReleases.apk ? (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1 border-t border-[#244c3b]/80">
+                      <div>
+                        <div className="text-[11px] text-[#9cb5a8]">Version</div>
+                        <div className="font-mono tabular-nums text-sm font-bold text-[#ffffff]">
+                          v{appReleases.apk.version}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[11px] text-[#9cb5a8]">File Size</div>
+                        <div className="font-mono tabular-nums text-sm font-bold text-[#85e3b3]">
+                          {formatBuildSize(appReleases.apk.sizeBytes)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[11px] text-[#9cb5a8]">Downloads</div>
+                        <div className="font-mono tabular-nums text-sm font-bold text-[#fce09b]">
+                          {appReleases.apk.downloadCount}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[11px] text-[#9cb5a8]">Package</div>
+                        <div className="font-mono text-xs text-[#e1ece5] truncate">
+                          {appReleases.apk.fileName}
+                        </div>
+                      </div>
+                    </div>
+
+                    {appReleases.apk.releaseNotes && (
+                      <p className="text-sm text-[#e1ece5] leading-relaxed">
+                        {appReleases.apk.releaseNotes}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-3 pt-1">
+                      <a
+                        href={appReleases.apk.downloadUrl}
+                        download={appReleases.apk.fileName}
+                        onClick={() => sereneAudio.playClickSound()}
+                        className="min-h-[44px] px-6 py-3 rounded-xl bg-gradient-to-r from-[#dfb15b] to-[#d4af37] hover:from-[#fce09b] hover:to-[#dfb15b] text-[#08120e] font-bold text-sm flex items-center gap-2 shadow-md transition-all whitespace-nowrap shrink-0"
+                      >
+                        <Download className="w-4 h-4" />
+                        <span>Download APK Now</span>
+                      </a>
+                      <PWAInstallButton />
+                      <span className="text-xs text-[#85e3b3] flex items-center gap-1.5">
+                        <ShieldCheck className="w-4 h-4" />
+                        <span>Verified Owner Build</span>
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-4 pt-1 border-t border-[#244c3b]/80">
+                    <p className="text-sm text-[#dbe7e0] leading-relaxed">
+                      The direct Android <span className="font-mono text-[#fce09b]">.apk</span> file appears here immediately once published by the site owner. In the meantime, install via Google Play Store or install the offline Web App right away.
+                    </p>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <a
+                        href={PLAY_STORE_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => sereneAudio.playClickSound()}
+                        className="min-h-[44px] px-6 py-3 rounded-xl bg-gradient-to-r from-[#dfb15b] to-[#d4af37] hover:from-[#fce09b] hover:to-[#dfb15b] text-[#08120e] font-bold text-sm flex items-center gap-2 transition-all whitespace-nowrap shrink-0"
+                      >
+                        <Download className="w-4 h-4" />
+                        <span>Get on Google Play</span>
+                      </a>
+                      <a
+                        href={LIVE_APP_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-h-[44px] px-4 py-3 rounded-xl bg-[#163829] hover:bg-[#1f4d39] border border-[#34d399]/40 text-xs font-semibold text-[#f5f8f6] flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <span>Launch Mobile Web App</span>
+                        <ArrowUpRight className="w-3.5 h-3.5" />
+                      </a>
+                      <PWAInstallButton />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* 3-Step Mobile Install Guide */}
+              <div className="relative z-10 grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4 border-t border-[#244c3b]/70 text-xs">
+                <div>
+                  <span className="font-mono font-bold text-[#fce09b]">01. </span>
+                  <span className="text-[#dbe7e0]">Download the .apk file directly on your Android phone.</span>
+                </div>
+                <div>
+                  <span className="font-mono font-bold text-[#fce09b]">02. </span>
+                  <span className="text-[#dbe7e0]">Tap the downloaded file &amp; allow browser install if prompted.</span>
+                </div>
+                <div>
+                  <span className="font-mono font-bold text-[#fce09b]">03. </span>
+                  <span className="text-[#dbe7e0]">Sign in once to lock your unique 1-month free code.</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Secondary Card: AAB Bundle + Google Play & Web Mirrors */}
+            <div className="lg:col-span-5 relative overflow-hidden rounded-3xl border border-[#2d5a47] bg-[#0e2219] p-6 sm:p-7 flex flex-col justify-between gap-5 shadow-lg">
+              <img
+                src={ISLAMIC_LANDMARKS[1].image}
+                alt=""
+                aria-hidden="true"
+                className="absolute inset-0 w-full h-full object-cover opacity-35"
+                referrerPolicy="no-referrer"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#07130e]/95 via-[#091b14]/84 to-[#0a1e16]/60" />
+
+              <div className="relative z-10 space-y-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-2xl bg-[#163829] border border-[#34d399]/45 flex items-center justify-center shrink-0">
+                    <Package className="w-5 h-5 text-[#85e3b3]" />
+                  </div>
+                  <div>
+                    <div className="text-xs font-mono text-[#85e3b3]">
+                      App Bundle &amp; Official Stores
+                    </div>
+                    <h3 className="font-display font-bold text-lg sm:text-xl text-[#ffffff]">
+                      .AAB Bundle &amp; All Platforms
+                    </h3>
+                  </div>
+                </div>
+
+                {appReleases.aab ? (
+                  <div className="py-3.5 border-y border-[#244c3b]/80 space-y-2.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-mono text-[#fce09b] truncate">{appReleases.aab.fileName}</span>
+                      <span className="font-mono tabular-nums text-[#85e3b3] shrink-0">
+                        v{appReleases.aab.version} · {formatBuildSize(appReleases.aab.sizeBytes)}
+                      </span>
+                    </div>
+                    {appReleases.aab.releaseNotes && (
+                      <p className="text-xs text-[#cbdcd3]">{appReleases.aab.releaseNotes}</p>
+                    )}
+                    <a
+                      href={appReleases.aab.downloadUrl}
+                      download={appReleases.aab.fileName}
+                      onClick={() => sereneAudio.playClickSound()}
+                      className="w-full py-2.5 px-4 rounded-xl bg-[#1b4332] hover:bg-[#245842] border border-[#34d399]/45 text-xs font-bold text-[#ffffff] flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+                    >
+                      <Download className="w-4 h-4 text-[#85e3b3]" />
+                      <span>Download .AAB Bundle ({appReleases.aab.downloadCount})</span>
+                    </a>
+                  </div>
+                ) : (
+                  <p className="text-xs text-[#cbdcd3] leading-relaxed py-3 border-y border-[#244c3b]/80">
+                    When an Android App Bundle (<span className="font-mono text-[#85e3b3]">.aab</span>) is published by the owner, its direct download link appears right here alongside Google Play.
+                  </p>
+                )}
+
+                <div className="space-y-2.5">
+                  <a
+                    href={PLAY_STORE_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full py-3 px-4 rounded-xl bg-[#091812]/90 hover:bg-[#143023] border border-[#2d5a47] text-xs font-semibold text-[#f5f8f6] flex items-center justify-between transition-colors"
+                  >
+                    <span>Google Play Store · Muslim Habibi</span>
+                    <ArrowUpRight className="w-4 h-4 text-[#85e3b3]" />
+                  </a>
+                  <a
+                    href={LIVE_APP_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full py-3 px-4 rounded-xl bg-[#091812]/90 hover:bg-[#143023] border border-[#2d5a47] text-xs font-semibold text-[#fce09b] flex items-center justify-between transition-colors"
+                  >
+                    <span>Open Web App · dulcet-taffy-dd152b.netlify.app</span>
+                    <ExternalLink className="w-4 h-4" />
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 5. Interactive Live App Preview & 1-Month Free Code Conversion Band */}
       <section
         id="live-preview"
         className="py-14 sm:py-20 border-t border-[#234b39]/70 bg-[#091812]/65 backdrop-blur-xs"
@@ -462,7 +738,7 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
                 <button
                   type="button"
                   onClick={() => setPreviewDevice('mobile')}
-                  className={`p-2 rounded-lg transition-colors cursor-pointer ${
+                  className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
                     previewDevice === 'mobile'
                       ? 'bg-[#1b4332] text-[#dfb15b]'
                       : 'text-[#9cb5a8] hover:text-[#f5f8f6]'
@@ -475,7 +751,7 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
                 <button
                   type="button"
                   onClick={() => setPreviewDevice('tablet')}
-                  className={`p-2 rounded-lg transition-colors cursor-pointer ${
+                  className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
                     previewDevice === 'tablet'
                       ? 'bg-[#1b4332] text-[#dfb15b]'
                       : 'text-[#9cb5a8] hover:text-[#f5f8f6]'
@@ -488,7 +764,7 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
                 <button
                   type="button"
                   onClick={() => setPreviewDevice('desktop')}
-                  className={`p-2 rounded-lg transition-colors cursor-pointer ${
+                  className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
                     previewDevice === 'desktop'
                       ? 'bg-[#1b4332] text-[#dfb15b]'
                       : 'text-[#9cb5a8] hover:text-[#f5f8f6]'
@@ -503,7 +779,7 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
               <button
                 type="button"
                 onClick={() => setIframeKey((k) => k + 1)}
-                className="p-2.5 rounded-xl bg-[#0e1e17] hover:bg-[#163024] border border-[#244c3b] text-[#cbdcd3] transition-colors cursor-pointer"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-[#0e1e17] hover:bg-[#163024] border border-[#244c3b] text-[#cbdcd3] transition-colors cursor-pointer"
                 title="Reload Preview"
                 aria-label="Reload Preview"
               >
@@ -513,7 +789,7 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
               <button
                 type="button"
                 onClick={onOpenLiveAppModal}
-                className="px-3.5 py-2.5 rounded-xl bg-[#0e1e17] hover:bg-[#163024] border border-[#2d5a47] text-xs font-semibold text-[#f5f8f6] flex items-center gap-1.5 transition-colors cursor-pointer"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0e1e17] hover:bg-[#163024] border border-[#2d5a47] text-xs font-semibold text-[#f5f8f6] flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <Maximize2 className="w-3.5 h-3.5 text-[#34d399]" />
                 <span>Fullscreen</span>
@@ -523,7 +799,7 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
                 href={LIVE_APP_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-4 py-2.5 rounded-xl bg-[#dfb15b] hover:bg-[#fce09b] text-[#08120e] text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#dfb15b] hover:bg-[#fce09b] text-[#08120e] text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap"
               >
                 <span>Open Full App</span>
                 <ExternalLink className="w-3.5 h-3.5" />
@@ -583,38 +859,38 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
               <button
                 type="button"
                 onClick={onOpenVipModal}
-                className="px-4 py-2 rounded-xl bg-[#dfb15b] hover:bg-[#fce09b] text-[#08120e] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#dfb15b] hover:bg-[#fce09b] text-[#08120e] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
               >
                 <Gift className="w-3.5 h-3.5" />
                 <span>{vipPass ? `Code: ${vipPass.code}` : 'Claim 1-Month Code'}</span>
               </button>
               <a
                 href={`mailto:${OFFICIAL_INQUIRIES_EMAIL}`}
-                className="px-3.5 py-2 rounded-xl bg-[#091812]/88 border border-[#244c3b] text-xs font-mono text-[#e1ece5] hover:text-[#dfb15b] flex items-center gap-1.5"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#091812]/88 border border-[#244c3b] text-xs font-mono text-[#e1ece5] hover:text-[#dfb15b] flex items-center gap-1.5 max-w-full"
               >
-                <Mail className="w-3.5 h-3.5 text-[#34d399]" />
-                <span>{OFFICIAL_INQUIRIES_EMAIL}</span>
+                <Mail className="w-3.5 h-3.5 text-[#34d399] shrink-0" />
+                <span className="truncate">{OFFICIAL_INQUIRIES_EMAIL}</span>
               </a>
               <a
                 href={`tel:${OFFICIAL_PHONE_DIAL}`}
-                className="px-3.5 py-2 rounded-xl bg-[#091812]/88 border border-[#244c3b] text-xs font-mono text-[#dfb15b] flex items-center gap-1.5"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#091812]/88 border border-[#244c3b] text-xs font-mono text-[#dfb15b] flex items-center gap-1.5"
               >
-                <Phone className="w-3.5 h-3.5" />
+                <Phone className="w-3.5 h-3.5 shrink-0" />
                 <span>{OFFICIAL_PHONE_NUMBER}</span>
               </a>
               <a
                 href={OFFICIAL_WHATSAPP_LINK}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-3.5 py-2 rounded-xl bg-[#091812]/88 border border-[#244c3b] text-xs font-semibold text-[#85e3b3] flex items-center gap-1.5"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#091812]/88 border border-[#244c3b] text-xs font-semibold text-[#85e3b3] flex items-center gap-1.5"
               >
-                <MessageCircle className="w-3.5 h-3.5" />
+                <MessageCircle className="w-3.5 h-3.5 shrink-0" />
                 <span>WhatsApp</span>
               </a>
               <button
                 type="button"
                 onClick={() => onOpenInquiryModal('General Inquiry', 'send')}
-                className="px-4 py-2 rounded-xl bg-[#1b4332] hover:bg-[#245842] text-xs font-semibold text-[#f5f8f6] cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#1b4332] hover:bg-[#245842] text-xs font-semibold text-[#f5f8f6] cursor-pointer"
               >
                 Send Inquiry
               </button>

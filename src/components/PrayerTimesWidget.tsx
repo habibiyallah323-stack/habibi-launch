@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { MapPin, Clock, Volume2, RefreshCw } from 'lucide-react';
 import { ISLAMIC_LANDMARKS } from '../navigation';
 import { sereneAudio } from '../utils/audioPlayer';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
 
 interface PrayerEntry {
   name: string;
@@ -13,6 +14,54 @@ interface PrayerSchedule {
   locationLabel: string;
   hijriDate: string;
   prayers: PrayerEntry[];
+  cachedAt?: string;
+}
+
+const PRAYER_CACHE_KEY = 'muslim_habibi_cached_prayer_schedule_v1';
+
+const OFFLINE_BASELINE_SCHEDULE: PrayerSchedule = {
+  locationLabel: 'Makkah (Offline Reference)',
+  hijriDate: 'Saved Sanctuary Schedule',
+  prayers: [
+    { name: 'Fajr', arabic: 'الفجر', time24: '05:12' },
+    { name: 'Dhuhr', arabic: 'الظهر', time24: '12:18' },
+    { name: 'Asr', arabic: 'العصر', time24: '15:32' },
+    { name: 'Maghrib', arabic: 'المغرب', time24: '17:58' },
+    { name: 'Isha', arabic: 'العشاء', time24: '19:28' },
+  ],
+};
+
+function readCachedPrayerSchedule(): PrayerSchedule | null {
+  try {
+    const raw = localStorage.getItem(PRAYER_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PrayerSchedule;
+    if (
+      parsed &&
+      typeof parsed.locationLabel === 'string' &&
+      Array.isArray(parsed.prayers) &&
+      parsed.prayers.length === 5
+    ) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function saveCachedPrayerSchedule(schedule: PrayerSchedule): void {
+  try {
+    localStorage.setItem(
+      PRAYER_CACHE_KEY,
+      JSON.stringify({
+        ...schedule,
+        cachedAt: new Date().toISOString(),
+      })
+    );
+  } catch {
+    // Ignore storage quota restrictions
+  }
 }
 
 function parseTimeToTodayDate(time24: string, addDays: number = 0): Date {
@@ -36,7 +85,7 @@ function format12Hour(time24: string): string {
 }
 
 function formatCountdown(ms: number): string {
-  if (ms <= 0) return '00:00:00';
+  if (ms <= 0) return '00h 00m 00s';
   const totalSec = Math.floor(ms / 1000);
   const hrs = Math.floor(totalSec / 3600);
   const mins = Math.floor((totalSec % 3600) / 60);
@@ -45,9 +94,10 @@ function formatCountdown(ms: number): string {
 }
 
 export const PrayerTimesWidget: React.FC = () => {
-  const [schedule, setSchedule] = useState<PrayerSchedule | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const isOnline = useOnlineStatus();
+  const [schedule, setSchedule] = useState<PrayerSchedule | null>(() => readCachedPrayerSchedule());
+  const [isUsingCache, setIsUsingCache] = useState<boolean>(() => Boolean(readCachedPrayerSchedule()));
+  const [isLoading, setIsLoading] = useState<boolean>(() => !readCachedPrayerSchedule());
   const [nextPrayer, setNextPrayer] = useState<{
     name: string;
     arabic: string;
@@ -55,47 +105,63 @@ export const PrayerTimesWidget: React.FC = () => {
     countdown: string;
   } | null>(null);
 
-  const fetchByCoords = useCallback(async (lat: number, lng: number, label?: string) => {
-    setIsLoading(true);
-    setErrorMsg(null);
-    try {
-      const res = await fetch(
-        `https://api.aladhan.com/v1/timings?latitude=${lat}&longitude=${lng}&method=4`
-      );
-      if (!res.ok) throw new Error('Unable to reach prayer timing service');
-      const json = await res.json();
-      const data = json?.data;
-      if (!data?.timings) throw new Error('Invalid prayer timings response');
-
-      const t = data.timings;
-      const hijri = data.date?.hijri;
-      const hijriFormatted = hijri
-        ? `${hijri.day} ${hijri.month?.en || ''} ${hijri.year} AH`
-        : '';
-
-      const tz = data.meta?.timezone ? data.meta.timezone.split('/').pop()?.replace(/_/g, ' ') : '';
-
-      setSchedule({
-        locationLabel: label || tz || `${lat.toFixed(2)}, ${lng.toFixed(2)}`,
-        hijriDate: hijriFormatted,
-        prayers: [
-          { name: 'Fajr', arabic: 'الفجر', time24: t.Fajr },
-          { name: 'Dhuhr', arabic: 'الظهر', time24: t.Dhuhr },
-          { name: 'Asr', arabic: 'العصر', time24: t.Asr },
-          { name: 'Maghrib', arabic: 'المغرب', time24: t.Maghrib },
-          { name: 'Isha', arabic: 'العشاء', time24: t.Isha },
-        ],
-      });
-    } catch {
-      setErrorMsg('Could not load live timings right now.');
-    } finally {
-      setIsLoading(false);
+  const applyOfflineFallback = useCallback(() => {
+    const saved = readCachedPrayerSchedule();
+    if (saved) {
+      setSchedule(saved);
+    } else {
+      setSchedule(OFFLINE_BASELINE_SCHEDULE);
     }
+    setIsUsingCache(true);
+    setIsLoading(false);
   }, []);
+
+  const fetchByCoords = useCallback(
+    async (lat: number, lng: number, label?: string) => {
+      setIsLoading(true);
+      try {
+        const res = await fetch(
+          `https://api.aladhan.com/v1/timings?latitude=${lat}&longitude=${lng}&method=4`
+        );
+        if (!res.ok) throw new Error('Unable to reach prayer timing service');
+        const json = await res.json();
+        const data = json?.data;
+        if (!data?.timings) throw new Error('Invalid prayer timings response');
+
+        const t = data.timings;
+        const hijri = data.date?.hijri;
+        const hijriFormatted = hijri
+          ? `${hijri.day} ${hijri.month?.en || ''} ${hijri.year} AH`
+          : '';
+
+        const tz = data.meta?.timezone ? data.meta.timezone.split('/').pop()?.replace(/_/g, ' ') : '';
+
+        const freshSchedule: PrayerSchedule = {
+          locationLabel: label || tz || `${lat.toFixed(2)}, ${lng.toFixed(2)}`,
+          hijriDate: hijriFormatted,
+          prayers: [
+            { name: 'Fajr', arabic: 'الفجر', time24: t.Fajr },
+            { name: 'Dhuhr', arabic: 'الظهر', time24: t.Dhuhr },
+            { name: 'Asr', arabic: 'العصر', time24: t.Asr },
+            { name: 'Maghrib', arabic: 'المغرب', time24: t.Maghrib },
+            { name: 'Isha', arabic: 'العشاء', time24: t.Isha },
+          ],
+        };
+
+        setSchedule(freshSchedule);
+        setIsUsingCache(false);
+        saveCachedPrayerSchedule(freshSchedule);
+      } catch {
+        applyOfflineFallback();
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [applyOfflineFallback]
+  );
 
   const fetchFallbackByCity = useCallback(async () => {
     setIsLoading(true);
-    setErrorMsg(null);
     try {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Kampala';
       const cityGuess = tz.split('/').pop()?.replace(/_/g, ' ') || 'Makkah';
@@ -113,7 +179,7 @@ export const PrayerTimesWidget: React.FC = () => {
         ? `${hijri.day} ${hijri.month?.en || ''} ${hijri.year} AH`
         : '';
 
-      setSchedule({
+      const freshSchedule: PrayerSchedule = {
         locationLabel: cityGuess,
         hijriDate: hijriFormatted,
         prayers: [
@@ -123,17 +189,28 @@ export const PrayerTimesWidget: React.FC = () => {
           { name: 'Maghrib', arabic: 'المغرب', time24: t.Maghrib },
           { name: 'Isha', arabic: 'العشاء', time24: t.Isha },
         ],
-      });
+      };
+
+      setSchedule(freshSchedule);
+      setIsUsingCache(false);
+      saveCachedPrayerSchedule(freshSchedule);
     } catch {
-      // Fall back to Makkah coordinates
-      await fetchByCoords(21.4225, 39.8262, 'Makkah');
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        applyOfflineFallback();
+      } else {
+        await fetchByCoords(21.4225, 39.8262, 'Makkah');
+      }
     } finally {
       setIsLoading(false);
     }
-  }, [fetchByCoords]);
+  }, [fetchByCoords, applyOfflineFallback]);
 
   const requestUserLocation = useCallback(() => {
     sereneAudio.playClickSound();
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      applyOfflineFallback();
+      return;
+    }
     if (typeof navigator !== 'undefined' && navigator.geolocation) {
       setIsLoading(true);
       navigator.geolocation.getCurrentPosition(
@@ -148,9 +225,14 @@ export const PrayerTimesWidget: React.FC = () => {
     } else {
       fetchFallbackByCity();
     }
-  }, [fetchByCoords, fetchFallbackByCity]);
+  }, [fetchByCoords, fetchFallbackByCity, applyOfflineFallback]);
 
   useEffect(() => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      applyOfflineFallback();
+      return;
+    }
+
     if (typeof navigator !== 'undefined' && navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
@@ -164,7 +246,7 @@ export const PrayerTimesWidget: React.FC = () => {
     } else {
       fetchFallbackByCity();
     }
-  }, [fetchByCoords, fetchFallbackByCity]);
+  }, [fetchByCoords, fetchFallbackByCity, applyOfflineFallback, isOnline]);
 
   // Live countdown to the next upcoming prayer
   useEffect(() => {
@@ -205,9 +287,9 @@ export const PrayerTimesWidget: React.FC = () => {
   const bgImage = ISLAMIC_LANDMARKS[3]?.image || ISLAMIC_LANDMARKS[0].image;
 
   return (
-    <section id="prayer-times" className="py-10 sm:py-14">
+    <section id="prayer-times" className="py-8 sm:py-14">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="relative overflow-hidden rounded-3xl border border-[#2d5a47] bg-[#0e2219] p-5 sm:p-8 shadow-md">
+        <div className="relative overflow-hidden rounded-3xl border border-[#2d5a47] bg-[#0e2219] p-4 sm:p-8 shadow-md">
           {/* Luminous Mosque Backdrop */}
           <img
             src={bgImage}
@@ -218,19 +300,27 @@ export const PrayerTimesWidget: React.FC = () => {
           />
           <div className="absolute inset-0 bg-gradient-to-br from-[#07140f]/86 via-[#0a1d15]/68 to-[#0b2118]/45" />
 
-          <div className="relative z-10 space-y-6">
+          <div className="relative z-10 space-y-5 sm:space-y-6">
             {/* Top Minimalist Summary Row */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-3 text-xs font-mono text-[#85e3b3]">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-mono text-[#85e3b3]">
                   <span className="inline-flex items-center gap-1.5">
                     <MapPin className="w-3.5 h-3.5 text-[#dfb15b]" />
                     <span>{schedule?.locationLabel || 'Locating...'}</span>
                   </span>
                   {schedule?.hijriDate && (
                     <>
-                      <span className="text-[#6a8779]">·</span>
+                      <span className="text-[#6a8779]" aria-hidden="true">·</span>
                       <span className="text-[#fce09b]">{schedule.hijriDate}</span>
+                    </>
+                  )}
+                  {(isUsingCache || !isOnline) && (
+                    <>
+                      <span className="text-[#6a8779]" aria-hidden="true">·</span>
+                      <span className="text-[#cbdcd3]">
+                        {!isOnline ? 'Offline cached' : 'Saved offline'}
+                      </span>
                     </>
                   )}
                 </div>
@@ -239,17 +329,15 @@ export const PrayerTimesWidget: React.FC = () => {
                   <div className="text-lg font-display font-semibold text-[#f5f8f6] pt-1">
                     Loading local prayer schedule...
                   </div>
-                ) : errorMsg && !schedule ? (
-                  <div className="text-sm text-[#e07a5f] pt-1">{errorMsg}</div>
                 ) : nextPrayer ? (
                   <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 pt-1">
-                    <h2 className="font-display font-bold text-2xl sm:text-3xl text-[#ffffff]">
+                    <h2 className="font-display font-bold text-xl sm:text-3xl text-[#ffffff]">
                       Next Prayer: <span className="text-[#fce09b]">{nextPrayer.name}</span>{' '}
-                      <span className="font-arabic text-xl sm:text-2xl text-[#85e3b3] font-normal">
+                      <span className="font-arabic text-lg sm:text-2xl text-[#85e3b3] font-normal">
                         {nextPrayer.arabic}
                       </span>
                     </h2>
-                    <span className="font-mono text-lg sm:text-xl font-bold text-[#ffffff]">
+                    <span className="font-mono text-base sm:text-xl font-bold text-[#ffffff]">
                       {nextPrayer.time12}
                     </span>
                   </div>
@@ -257,10 +345,10 @@ export const PrayerTimesWidget: React.FC = () => {
               </div>
 
               {/* Countdown + Action Controls */}
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
                 {nextPrayer && (
-                  <div className="px-3.5 py-2 rounded-xl bg-[#091812]/85 border border-[#dfb15b]/45 flex items-center gap-2 text-xs font-mono text-[#fce09b]">
-                    <Clock className="w-3.5 h-3.5" />
+                  <div className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#091812]/85 border border-[#dfb15b]/45 flex items-center gap-2 text-xs font-mono text-[#fce09b]">
+                    <Clock className="w-3.5 h-3.5 shrink-0" />
                     <span>in {nextPrayer.countdown}</span>
                   </div>
                 )}
@@ -268,7 +356,7 @@ export const PrayerTimesWidget: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => sereneAudio.playPrayerChime()}
-                  className="px-3.5 py-2 rounded-xl bg-[#163628]/90 hover:bg-[#1e4a37] border border-[#34d399]/40 text-xs font-medium text-[#85e3b3] flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#163628]/90 hover:bg-[#1e4a37] border border-[#34d399]/40 text-xs font-medium text-[#85e3b3] flex items-center gap-1.5 transition-colors cursor-pointer"
                   title="Preview Adhan Chime"
                 >
                   <Volume2 className="w-3.5 h-3.5" />
@@ -279,7 +367,7 @@ export const PrayerTimesWidget: React.FC = () => {
                   type="button"
                   onClick={requestUserLocation}
                   disabled={isLoading}
-                  className="px-3.5 py-2 rounded-xl bg-[#091812]/85 hover:bg-[#173327] border border-[#2d5a47] text-xs font-medium text-[#e1ece5] flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#091812]/85 hover:bg-[#173327] border border-[#2d5a47] text-xs font-medium text-[#e1ece5] flex items-center gap-1.5 transition-colors cursor-pointer"
                   title="Update Location"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />

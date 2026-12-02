@@ -127,3 +127,59 @@ export interface VipPass {
   tier: '1-Month Free VIP' | 'VIP Platinum' | 'VIP Gold';
   status: 'Active';
 }
+
+export interface PublicAppRelease {
+  type: 'apk' | 'aab';
+  fileName: string;
+  version: string;
+  releaseNotes: string;
+  sizeBytes: number;
+  uploadedAt: string;
+  downloadCount: number;
+  downloadUrl: string;
+}
+
+export interface AppReleasesMap {
+  apk: PublicAppRelease | null;
+  aab: PublicAppRelease | null;
+}
+
+export interface DailyVisitPoint {
+  date: string;
+  label: string;
+  visits: number;
+  mobile: number;
+  desktop: number;
+}
+
+export interface SiteVisitsSummary {
+  totalVisits: number;
+  todayVisits: number;
+  uniqueVisitors: number;
+  mobileVisits: number;
+  desktopVisits: number;
+  totalSectionViews?: number;
+  avgDailyVisits?: number;
+  peakDay?: { label: string; visits: number } | null;
+  last7Days: DailyVisitPoint[];
+  last30Days?: DailyVisitPoint[];
+  topSections: Array<{
+    section: string;
+    count: number;
+  }>;
+  topReferrers?: Array<{
+    source: string;
+    count: number;
+  }>;
+  recentVisits: Array<{
+    id: string;
+    timestamp: string;
+    page: string;
+    device: 'mobile' | 'desktop';
+    referrer: string;
+    visitorHash?: string;
+  }>;
+}
+
+
+

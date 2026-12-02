@@ -134,7 +134,7 @@ export const ThemeSongPlayer: React.FC<ThemeSongPlayerProps> = ({ isSplashOpen }
                 href={THEME_SONG_YOUTUBE_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="p-2 rounded-lg bg-[#091310] border border-[#1f4234] text-[#9cb5a8] hover:text-[#dfb15b] transition-colors shrink-0"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg bg-[#091310] border border-[#1f4234] text-[#9cb5a8] hover:text-[#dfb15b] transition-colors shrink-0"
                 title="Listen on YouTube"
                 aria-label="Listen on YouTube"
               >
@@ -154,7 +154,7 @@ export const ThemeSongPlayer: React.FC<ThemeSongPlayerProps> = ({ isSplashOpen }
                 max="100"
                 value={isMuted ? 0 : volume}
                 onChange={handleVolumeChange}
-                className="w-full h-1.5 bg-[#1a352a] rounded-lg appearance-none cursor-pointer accent-[#dfb15b]"
+                className="w-full h-2 bg-[#1a352a] rounded-lg appearance-none cursor-pointer accent-[#dfb15b]"
                 aria-label="Theme Song Volume"
               />
             </div>
@@ -163,7 +163,7 @@ export const ThemeSongPlayer: React.FC<ThemeSongPlayerProps> = ({ isSplashOpen }
             <button
               type="button"
               onClick={handleToggleAmbient}
-              className={`w-full px-3 py-2 rounded-xl border text-xs font-medium flex items-center justify-between transition-colors cursor-pointer ${
+              className={`w-full min-h-[44px] px-3 py-2 rounded-xl border text-xs font-medium flex items-center justify-between transition-colors cursor-pointer ${
                 isAmbientOn
                   ? 'bg-[#1b4332] border-[#34d399]/50 text-[#85e3b3]'
                   : 'bg-[#091310] border-[#1f4234] text-[#9cb5a8] hover:text-[#f5f8f6]'
@@ -181,11 +181,11 @@ export const ThemeSongPlayer: React.FC<ThemeSongPlayerProps> = ({ isSplashOpen }
         )}
 
         {/* Slim Always-Accessible Audio Bar */}
-        <div className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-[#0e1e17]/95 backdrop-blur-xl border border-[#244c3b] shadow-xl">
+        <div className="flex items-center gap-1 p-1 rounded-2xl bg-[#0e1e17]/95 backdrop-blur-xl border border-[#244c3b] shadow-xl">
           <button
             type="button"
             onClick={togglePlay}
-            className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+            className={`w-10 h-10 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
               isPlaying && !isSplashOpen
                 ? 'bg-[#dfb15b] text-[#08120e]'
                 : 'bg-[#173327] text-[#dfb15b] hover:bg-[#1f4535]'
@@ -202,7 +202,7 @@ export const ThemeSongPlayer: React.FC<ThemeSongPlayerProps> = ({ isSplashOpen }
               sereneAudio.playClickSound();
               setIsExpanded((prev) => !prev);
             }}
-            className="px-2.5 py-1 text-left flex items-center gap-2 cursor-pointer min-w-0"
+            className="min-h-[40px] sm:min-h-[36px] px-2 sm:px-2.5 py-1 text-left flex items-center gap-1.5 sm:gap-2 cursor-pointer min-w-0"
             title="Toggle Audio Controls"
           >
             <Music className="w-3.5 h-3.5 text-[#34d399] shrink-0" />
@@ -219,7 +219,7 @@ export const ThemeSongPlayer: React.FC<ThemeSongPlayerProps> = ({ isSplashOpen }
           <button
             type="button"
             onClick={toggleMute}
-            className="w-9 h-9 rounded-xl bg-[#091310] hover:bg-[#173327] border border-[#1f4234] flex items-center justify-center text-[#9cb5a8] hover:text-[#f5f8f6] transition-colors cursor-pointer shrink-0"
+            className="w-10 h-10 sm:w-9 sm:h-9 rounded-xl bg-[#091310] hover:bg-[#173327] border border-[#1f4234] flex items-center justify-center text-[#9cb5a8] hover:text-[#f5f8f6] transition-colors cursor-pointer shrink-0"
             title={isMuted ? 'Unmute Theme Song' : 'Mute Theme Song'}
             aria-label={isMuted ? 'Unmute Theme Song' : 'Mute Theme Song'}
           >
