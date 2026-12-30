@@ -284,14 +284,16 @@ export const PrayerTimesWidget: React.FC = () => {
   }, [schedule]);
 
   return (
-    <section id="prayer-times" className="py-10 sm:py-14">
+    <section id="prayer-times" className="relative z-20 -mt-10 sm:-mt-14 pb-10 sm:pb-16">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="rounded-3xl bg-[#0b1f18]/80 backdrop-blur-md border border-[#224738] p-5 sm:p-8 space-y-6">
+        <div className="glass-sanctuary relative overflow-hidden rounded-3xl p-5 sm:p-8 shadow-[0_24px_70px_rgba(0,0,0,0.5)]">
+          <div className="gold-hairline absolute top-0 inset-x-10" aria-hidden="true" />
+          <div className="space-y-6">
           {/* Summary Row */}
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#9cb5a8]">
-                <span className="inline-flex items-center gap-1.5 text-[#cbe0d5]">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#c7d4cd]">
+                <span className="inline-flex items-center gap-1.5 text-[#f8f4ea]">
                   <MapPin className="w-3.5 h-3.5 text-[#dfb15b]" />
                   <span>{schedule?.locationLabel || 'Locating...'}</span>
                 </span>
@@ -310,18 +312,18 @@ export const PrayerTimesWidget: React.FC = () => {
               </div>
 
               {isLoading && !schedule ? (
-                <div className="text-lg font-display font-semibold text-[#f5f8f6]">
+                <div className="text-lg font-display font-semibold text-[#f8f4ea]">
                   Loading prayer times…
                 </div>
               ) : nextPrayer ? (
                 <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                  <h2 className="font-display font-bold text-2xl sm:text-3xl text-[#ffffff]">
-                    Next: <span className="text-[#fce09b]">{nextPrayer.name}</span>
+                  <h2 className="font-display font-bold text-2xl sm:text-3xl text-[#f8f4ea]">
+                    Next: <span className="gold-foil-text">{nextPrayer.name}</span>
                   </h2>
                   <span className="font-arabic text-xl text-[#85e3b3]">
                     {nextPrayer.arabic}
                   </span>
-                  <span className="font-mono tabular-nums text-lg sm:text-xl font-semibold text-[#ffffff]">
+                  <span className="font-mono tabular-nums text-lg sm:text-xl font-semibold text-[#f8f4ea]">
                     {nextPrayer.time12}
                   </span>
                 </div>
@@ -339,7 +341,7 @@ export const PrayerTimesWidget: React.FC = () => {
               <button
                 type="button"
                 onClick={() => sereneAudio.playPrayerChime()}
-                className="min-h-[40px] px-3 rounded-lg text-[#cbe0d5] hover:text-[#fce09b] hover:bg-[#132d23] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                className="min-h-[40px] px-3 rounded-lg text-[#dfd9cc] hover:text-[#fce09b] hover:bg-[#103628] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                 title="Preview Adhan Chime"
               >
                 <Volume2 className="w-3.5 h-3.5 text-[#85e3b3]" />
@@ -350,7 +352,7 @@ export const PrayerTimesWidget: React.FC = () => {
                 type="button"
                 onClick={requestUserLocation}
                 disabled={isLoading}
-                className="min-h-[40px] px-3 rounded-lg text-[#cbe0d5] hover:text-[#ffffff] hover:bg-[#132d23] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                className="min-h-[40px] px-3 rounded-lg text-[#dfd9cc] hover:text-[#f8f4ea] hover:bg-[#103628] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                 title="Update Location"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
@@ -361,27 +363,27 @@ export const PrayerTimesWidget: React.FC = () => {
 
           {/* Hairline-Divided 5-Prayer Strip */}
           {schedule && (
-            <div className="grid grid-cols-2 sm:grid-cols-5 border-t border-[#1e3d30] pt-5 gap-y-4 sm:gap-y-0 sm:divide-x sm:divide-[#1e3d30]">
+            <div className="grid grid-cols-2 sm:grid-cols-5 border-t border-[#dfb15b]/15 pt-5 gap-y-4 sm:gap-y-0 sm:divide-x sm:divide-[#dfb15b]/15">
               {schedule.prayers.map((prayer) => {
                 const isNext = nextPrayer?.name === prayer.name;
                 return (
                   <div
                     key={prayer.name}
                     className={`sm:px-4 first:sm:pl-0 last:sm:pr-0 space-y-1 ${
-                      isNext ? 'text-[#fce09b]' : 'text-[#e1ece5]'
+                      isNext ? 'text-[#fce09b]' : 'text-[#e5e0d4]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className={isNext ? 'font-semibold text-[#fce09b]' : 'text-[#9cb5a8]'}>
+                      <span className={isNext ? 'font-semibold text-[#fce09b]' : 'text-[#b6c7be]'}>
                         {prayer.name}
                       </span>
-                      <span className="font-arabic text-xs text-[#85e3b3]/85">
+                      <span className="font-arabic text-xs text-[#85e3b3]/90">
                         {prayer.arabic}
                       </span>
                     </div>
                     <div
                       className={`font-mono tabular-nums text-base sm:text-lg font-semibold ${
-                        isNext ? 'text-[#ffffff]' : 'text-[#dce8e1]'
+                        isNext ? 'text-[#f8f4ea]' : 'text-[#dfd9cc]'
                       }`}
                     >
                       {format12Hour(prayer.time24)}
@@ -391,6 +393,7 @@ export const PrayerTimesWidget: React.FC = () => {
               })}
             </div>
           )}
+          </div>
         </div>
       </div>
     </section>

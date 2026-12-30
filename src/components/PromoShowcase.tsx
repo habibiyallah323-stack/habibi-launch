@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, lazy, Suspense } from 'react';
 import { motion } from 'motion/react';
 import {
   ExternalLink,
@@ -25,10 +25,15 @@ import {
 import { VipPass, AppReleasesMap } from '../types';
 import { CinematicTalkSection } from './CinematicTalkSection';
 import { PrayerTimesWidget } from './PrayerTimesWidget';
+import { DailyReflectionSection } from './DailyReflectionSection';
 import { OFFICIAL_INQUIRIES_EMAIL } from '../lib/firebase';
 import { OFFICIAL_WHATSAPP_LINK } from './InquiryModal';
 import { sereneAudio } from '../utils/audioPlayer';
 import { PWAInstallButton } from './PWAInstallButton';
+
+const Sanctuary3DScene = lazy(() =>
+  import('./Sanctuary3DScene').then((m) => ({ default: m.Sanctuary3DScene }))
+);
 
 interface PromoShowcaseProps {
   vipPass: VipPass | null;
@@ -86,6 +91,27 @@ const APP_HIGHLIGHTS = [
   },
 ];
 
+const HOW_IT_WORKS_STEPS = [
+  {
+    step: '01',
+    title: 'Open or Install',
+    description:
+      'Launch Muslim Habibi instantly on the web or install the Android app directly from Google Play.',
+  },
+  {
+    step: '02',
+    title: 'Set Your Sanctuary',
+    description:
+      'Enable local prayer timings, follow your daily Khatam milestones, and bookmark essential duas.',
+  },
+  {
+    step: '03',
+    title: 'Walk With the Ummah',
+    description:
+      'Join the respectful global chat area, unlock your 1-month free code, and stay grounded each day.',
+  },
+];
+
 export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
   vipPass,
   appReleases,
@@ -103,66 +129,85 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
 
   return (
     <div className="space-y-0">
-      {/* 1. Clean Editorial Hero */}
-      <section id="overview" className="relative pt-24 pb-14 sm:pt-32 sm:pb-20 overflow-hidden">
-        <div className="absolute inset-0 pointer-events-none">
-          <motion.img
-            src={GENERAL_MOSQUE_BG}
-            alt=""
-            aria-hidden="true"
-            initial={{ opacity: 0, scale: 1.05 }}
-            animate={{ opacity: 0.35, scale: 1 }}
-            transition={{ duration: 1.2, ease: EASE_SETTLE }}
-            className="w-full h-full object-cover"
-            decoding="async"
-            referrerPolicy="no-referrer"
-          />
-          <div className="absolute inset-0 bg-gradient-to-b from-[#06140f]/75 via-[#071610]/70 to-[#081410]" />
-        </div>
+      {/* 1. Breathtaking 3D Luxury Hero Section */}
+      <section
+        id="overview"
+        className="relative min-h-[660px] lg:min-h-[760px] pt-28 pb-24 sm:pt-32 sm:pb-28 flex items-center overflow-hidden bg-[#04150f]"
+      >
+        {/* Full-Bleed Three.js 3D Sanctuary Backdrop (Crescent Moons, Mosque Arch, Stars & Gold Particles) */}
+        <Suspense
+          fallback={
+            <div
+              className="absolute inset-0 bg-[radial-gradient(ellipse_at_72%_44%,rgba(223,177,91,0.16)_0%,rgba(6,34,24,0.8)_45%,#03100b_85%)]"
+              aria-hidden="true"
+            />
+          }
+        >
+          <Sanctuary3DScene className="absolute inset-0 w-full h-full z-0" />
+        </Suspense>
 
-        <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-            <div className="lg:col-span-6 space-y-6">
+        {/* Measured Contrast Scrims (solid/gradient RGBA only — zero backdrop-filter over WebGL) */}
+        <div
+          className="absolute inset-0 z-10 pointer-events-none bg-gradient-to-r from-[#03100b]/92 via-[#04150f]/58 to-[#03100b]/18"
+          aria-hidden="true"
+        />
+        <div
+          className="absolute inset-x-0 bottom-0 h-32 z-10 pointer-events-none bg-gradient-to-t from-[#03100b] to-transparent"
+          aria-hidden="true"
+        />
+
+        {/* Subtle Top Geometric Horizon Fade */}
+        <div className="relative z-20 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-end">
+            {/* Left Dominant Editorial Column */}
+            <div className="lg:col-span-7 space-y-7">
               <div className="space-y-4">
                 <motion.p
                   initial={{ opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.45, delay: 0.05, ease: EASE_SETTLE }}
-                  className="font-arabic text-2xl sm:text-3xl text-[#fce09b]"
+                  transition={{ duration: 0.5, delay: 0.05, ease: EASE_SETTLE }}
+                  className="font-arabic text-2xl sm:text-3xl text-[#fce09b] drop-shadow"
                 >
                   بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
                 </motion.p>
+
                 <motion.h1
                   initial={{ opacity: 0, y: 16 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.55, delay: 0.12, ease: EASE_SETTLE }}
-                  className="font-display font-bold tracking-tight text-[#ffffff] leading-[1.06]"
-                  style={{ fontSize: 'clamp(2.25rem, 4.4vw, 3.75rem)', textWrap: 'balance' }}
+                  transition={{ duration: 0.6, delay: 0.14, ease: EASE_SETTLE }}
+                  className="font-display font-bold tracking-tight text-[#f8f4ea] leading-[1.03]"
+                  style={{ fontSize: 'clamp(2.4rem, 5vw, 4.25rem)', textWrap: 'balance' }}
                 >
-                  Uniting Muslims in One Peaceful Sanctuary
+                  Uniting Muslims in{' '}
+                  <span className="font-serif italic font-semibold gold-foil-text">
+                    One Peaceful
+                  </span>{' '}
+                  Sanctuary
                 </motion.h1>
+
                 <motion.p
                   initial={{ opacity: 0, y: 14 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.5, delay: 0.2, ease: EASE_SETTLE }}
-                  className="text-base sm:text-lg text-[#d7e5dd] leading-relaxed max-w-lg"
+                  transition={{ duration: 0.55, delay: 0.24, ease: EASE_SETTLE }}
+                  className="text-base sm:text-lg text-[#e5e0d4] leading-relaxed max-w-xl"
                 >
-                  Daily prayer times, the Khatam Journey, Hajj &amp; Umrah guidance, and a global Ummah chat on Web and Google Play.
+                  Daily prayer times, the Khatam Journey, Hajj &amp; Umrah guidance, and a global Ummah sanctuary crafted with serenity for Web and Google Play.
                 </motion.p>
               </div>
 
+              {/* Clean High-Contrast Call-to-Action Pair */}
               <motion.div
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.48, delay: 0.28, ease: EASE_SETTLE }}
-                className="flex flex-col sm:flex-row sm:items-center gap-3 pt-1"
+                transition={{ duration: 0.5, delay: 0.34, ease: EASE_SETTLE }}
+                className="flex flex-col sm:flex-row sm:items-center gap-3.5 pt-1"
               >
                 <a
                   href={LIVE_APP_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => sereneAudio.playClickSound()}
-                  className="min-h-[48px] px-7 rounded-full bg-[#dfb15b] hover:bg-[#fce09b] text-[#08120e] font-semibold text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0"
+                  className="min-h-[50px] px-8 rounded-full bg-gradient-to-r from-[#fce09b] via-[#dfb15b] to-[#d4a44a] hover:brightness-110 text-[#04140e] font-semibold text-sm flex items-center justify-center gap-2 transition-all whitespace-nowrap shrink-0 shadow-[0_12px_32px_rgba(223,177,91,0.3)]"
                 >
                   <span>Open Web App</span>
                   <ArrowUpRight className="w-4 h-4" />
@@ -173,103 +218,217 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => sereneAudio.playClickSound()}
-                  className="min-h-[48px] px-6 rounded-full border border-[#34d399]/45 hover:border-[#85e3b3] text-[#f5f8f6] font-medium text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0"
+                  className="min-h-[50px] px-7 rounded-full border border-[#dfb15b]/45 bg-[#041912]/70 hover:bg-[#092c20]/85 hover:border-[#fce09b] text-[#f8f4ea] font-medium text-sm flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0"
                 >
                   <Download className="w-4 h-4 text-[#85e3b3]" />
                   <span>Google Play</span>
                 </a>
               </motion.div>
+
+              {/* Quiet Verified Trust Details */}
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.45, delay: 0.42, ease: EASE_SETTLE }}
+                className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-[#b7cfc2] pt-1"
+              >
+                <span>Instant Web Access</span>
+                <span className="text-[#dfb15b]/60" aria-hidden="true">·</span>
+                <span>Offline Prayer Times</span>
+                <span className="text-[#dfb15b]/60" aria-hidden="true">·</span>
+                <span>1-Month Free Account Pass</span>
+                <span className="text-[#dfb15b]/60" aria-hidden="true">·</span>
+                <span>ALOHA &amp; Firdaws Charity</span>
+              </motion.div>
             </div>
 
-            {/* Official Logo Focal Showcase (Replaces Old Poster Image) */}
+            {/* Quiet Anchored Official Emblem Link Leaving the 3D Crescent Arch Unobstructed */}
             <motion.div
-              initial={{ opacity: 0, scale: 0.94 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.65, delay: 0.16, ease: EASE_SETTLE }}
-              className="lg:col-span-6"
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, delay: 0.42, ease: EASE_SETTLE }}
+              className="lg:col-span-5 flex lg:justify-end"
             >
               <a
                 href={LIVE_APP_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => sereneAudio.playClickSound()}
-                className="group relative block rounded-3xl overflow-hidden border border-[#2d5a47] hover:border-[#dfb15b]/65 bg-[#061812] shadow-2xl transition-colors"
+                className="inline-flex items-center gap-3.5 px-4 py-3 rounded-2xl border border-[#dfb15b]/30 bg-[#041811]/82 hover:border-[#fce09b]/65 transition-colors group"
               >
-                <div className="relative aspect-[4/3] w-full flex items-center justify-center overflow-hidden">
-                  {/* Soft Mosque Texture Backdrop */}
-                  <img
-                    src={GENERAL_MOSQUE_BG}
-                    alt=""
-                    aria-hidden="true"
-                    className="absolute inset-0 w-full h-full object-cover opacity-22 group-hover:opacity-30 group-hover:scale-105 transition-all duration-700"
-                    decoding="async"
-                    referrerPolicy="no-referrer"
-                  />
-                  <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(223,177,91,0.18)_0%,rgba(6,24,18,0.82)_65%,rgba(4,16,12,0.96)_100%)]" />
-                  <div className="absolute inset-0 bg-islamic-pattern opacity-35" />
-
-                  {/* Delicate Animated Orbital Ring */}
-                  <motion.div
-                    animate={{ rotate: 360 }}
-                    transition={{ duration: 36, repeat: Infinity, ease: 'linear' }}
-                    className="absolute w-52 h-52 sm:w-64 sm:h-64 rounded-full border border-dashed border-[#dfb15b]/30 pointer-events-none"
-                  />
-                  <motion.div
-                    animate={{ opacity: [0.35, 0.7, 0.35], scale: [0.95, 1.06, 0.95] }}
-                    transition={{ duration: 4.8, repeat: Infinity, ease: 'easeInOut' }}
-                    className="absolute w-48 h-48 sm:w-60 sm:h-60 rounded-full bg-gradient-to-tr from-[#dfb15b]/25 via-[#34d399]/18 to-transparent blur-3xl pointer-events-none"
-                  />
-
-                  {/* User-Provided App Emblem */}
-                  <motion.img
-                    src={MUSLIM_HABIBI_APP_ICON}
-                    alt="Muslim Habibi Emblem"
-                    fetchPriority="high"
-                    decoding="async"
-                    animate={{ y: [0, -6, 0] }}
-                    transition={{ duration: 4.6, repeat: Infinity, ease: 'easeInOut' }}
-                    className="relative z-10 w-40 h-40 sm:w-52 sm:h-52 object-contain drop-shadow-[0_18px_42px_rgba(0,0,0,0.7)] group-hover:scale-[1.03] transition-transform duration-500"
-                    referrerPolicy="no-referrer"
-                  />
+                <img
+                  src={MUSLIM_HABIBI_APP_ICON}
+                  alt="Muslim Habibi Official Logo"
+                  fetchPriority="high"
+                  decoding="async"
+                  className="w-11 h-11 object-contain shrink-0"
+                  referrerPolicy="no-referrer"
+                />
+                <div className="min-w-0">
+                  <div className="text-sm font-display font-semibold text-[#f8f4ea] leading-tight">
+                    Muslim Habibi
+                  </div>
+                  <div className="text-xs text-[#fce09b] truncate">{LIVE_APP_DISPLAY}</div>
                 </div>
-
-                {/* Quiet Bottom Link Strip */}
-                <div className="relative z-10 px-5 py-4 border-t border-[#1e3d30] bg-[#06130e]/90 flex items-center justify-between gap-3">
-                  <span className="text-sm font-medium text-[#f5f8f6] truncate">
-                    {LIVE_APP_DISPLAY}
-                  </span>
-                  <ExternalLink className="w-4 h-4 text-[#fce09b] shrink-0 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
-                </div>
+                <ExternalLink className="w-4 h-4 text-[#dfb15b] shrink-0 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
               </a>
             </motion.div>
           </div>
         </div>
       </section>
 
-      {/* 2. Live Prayer Times */}
+      {/* 2. Live Prayer Times Sanctuary Strip */}
       <PrayerTimesWidget />
 
-      {/* 3. Spoken Story Tour */}
+      {/* 2b. Daily Quran Verse & Authentic Dua */}
+      <DailyReflectionSection />
+
+      {/* 3. About & Storytelling Section */}
+      <section id="about" className="relative py-20 sm:py-28 overflow-hidden">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
+            {/* Arched Luxury Emblem Showcase */}
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 'some' }}
+              transition={{ duration: 0.6, ease: EASE_SETTLE }}
+              className="lg:col-span-5"
+            >
+              <div className="relative mx-auto max-w-sm">
+                <div
+                  className="absolute -inset-6 rounded-full bg-[radial-gradient(circle,rgba(223,177,91,0.16)_0%,transparent_68%)] pointer-events-none"
+                  aria-hidden="true"
+                />
+                <div className="relative arch-top overflow-hidden border border-[#dfb15b]/35 bg-[#061d15] shadow-[0_28px_80px_rgba(0,0,0,0.55)] aspect-[4/5] flex flex-col items-center justify-center p-10">
+                  <img
+                    src={GENERAL_MOSQUE_BG}
+                    alt=""
+                    aria-hidden="true"
+                    className="absolute inset-0 w-full h-full object-cover opacity-22"
+                    loading="lazy"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-b from-[#041811]/55 via-[#061e15]/78 to-[#03110c]/96" />
+                  <div className="absolute inset-0 bg-islamic-pattern opacity-40" />
+
+                  <motion.div
+                    animate={{ rotate: 360 }}
+                    transition={{ duration: 40, repeat: Infinity, ease: 'linear' }}
+                    className="absolute w-56 h-56 rounded-full border border-dashed border-[#dfb15b]/30 pointer-events-none"
+                  />
+
+                  <motion.img
+                    src={MUSLIM_HABIBI_APP_ICON}
+                    alt="Muslim Habibi Emblem"
+                    animate={{ y: [0, -6, 0] }}
+                    transition={{ duration: 4.8, repeat: Infinity, ease: 'easeInOut' }}
+                    className="relative z-10 w-40 h-40 sm:w-44 sm:h-44 object-contain drop-shadow-[0_18px_40px_rgba(0,0,0,0.68)]"
+                    loading="lazy"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                  />
+
+                  <div className="relative z-10 mt-6 text-center space-y-1">
+                    <div className="font-arabic text-lg text-[#fce09b]">أُمَّةٌ وَاحِدَةٌ</div>
+                    <div className="text-xs tracking-[0.16em] text-[#dfd9cc]">
+                      Global Centre of Unity
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+
+            {/* Storytelling Copy */}
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 'some' }}
+              transition={{ duration: 0.6, delay: 0.1, ease: EASE_SETTLE }}
+              className="lg:col-span-7 space-y-7"
+            >
+              <div className="space-y-3">
+                <span className="text-xs font-medium tracking-[0.2em] text-[#dfb15b]">
+                  About Muslim Habibi
+                </span>
+                <h2
+                  className="font-display font-bold text-3xl sm:text-5xl text-[#f8f4ea] tracking-tight leading-[1.08]"
+                  style={{ textWrap: 'balance' }}
+                >
+                  A Quiet Space Built for Everyday Faith
+                </h2>
+              </div>
+
+              <div className="space-y-4 text-base sm:text-[17px] text-[#dfd9cc] leading-[1.75] max-w-2xl">
+                <p>
+                  Muslim Habibi was created to gather the essential rhythms of daily worship—local Salah timings, guided Quran reading, Hajj &amp; Umrah preparation, and authentic duas—into one serene sanctuary.
+                </p>
+                <p>
+                  Brought together with ALOHA Group of Companies and Firdaws Charity Organization, it bridges technology and compassion across web browsers and Android phones worldwide so believers never feel far from community.
+                </p>
+              </div>
+
+              {/* Clean Hairline Pillars (Factual Capabilities Only) */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-5 border-t border-[#dfb15b]/20">
+                <div className="space-y-1">
+                  <div className="font-display font-semibold text-base text-[#fce09b]">
+                    ALOHA Group
+                  </div>
+                  <p className="text-xs text-[#c7d4cd] leading-relaxed">
+                    Crafted with precision, innovation, and care for global access.
+                  </p>
+                </div>
+                <div className="space-y-1">
+                  <div className="font-display font-semibold text-base text-[#85e3b3]">
+                    Firdaws Charity
+                  </div>
+                  <p className="text-xs text-[#c7d4cd] leading-relaxed">
+                    Rooted in empowerment, generosity, and lasting community impact.
+                  </p>
+                </div>
+                <div className="space-y-1">
+                  <div className="font-display font-semibold text-base text-[#f8f4ea]">
+                    Web &amp; Android
+                  </div>
+                  <p className="text-xs text-[#c7d4cd] leading-relaxed">
+                    Seamless daily worship on habibiweb.netlify.app and Google Play.
+                  </p>
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        </div>
+      </section>
+
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="gold-hairline" aria-hidden="true" />
+      </div>
+
+      {/* 4. Spoken Story Tour */}
       <CinematicTalkSection />
 
-      {/* 4. Focused Highlights (6 Core Features, Clean Editorial Cards) */}
-      <section id="highlights" className="py-16 sm:py-24 border-t border-[#1b382c]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+      {/* 5. Features & Benefits (Elegant Interactive Cards) */}
+      <section id="highlights" className="py-20 sm:py-28 relative">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
           <motion.div
-            initial={{ opacity: 0, y: 14 }}
+            initial={{ opacity: 0, y: 16 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 'some' }}
-            transition={{ duration: 0.45, ease: EASE_SETTLE }}
-            className="space-y-2 max-w-2xl"
+            transition={{ duration: 0.5, ease: EASE_SETTLE }}
+            className="space-y-3 max-w-2xl"
           >
+            <span className="text-xs font-medium tracking-[0.2em] text-[#dfb15b]">
+              Features &amp; Benefits
+            </span>
             <h2
-              className="font-display font-bold text-2xl sm:text-4xl text-[#f5f8f6] tracking-tight"
+              className="font-display font-bold text-3xl sm:text-4xl text-[#f8f4ea] tracking-tight"
               style={{ textWrap: 'balance' }}
             >
               Inside Muslim Habibi
             </h2>
-            <p className="text-sm sm:text-base text-[#cbdcd3] leading-relaxed">
-              Essential daily faith tools, designed to stay calm and effortless.
+            <p className="text-sm sm:text-base text-[#d8d4c8] leading-relaxed">
+              Essential daily faith tools, designed to stay calm, clear, and effortless.
             </p>
           </motion.div>
 
@@ -277,29 +436,34 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
             {APP_HIGHLIGHTS.map((item, idx) => (
               <motion.div
                 key={item.num}
-                initial={{ opacity: 0, y: 16 }}
+                initial={{ opacity: 0, y: 18 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, amount: 'some' }}
-                transition={{ duration: 0.45, delay: idx * 0.05, ease: EASE_SETTLE }}
-                className="relative overflow-hidden p-6 rounded-2xl bg-[#0b1f18] border border-[#1f4234] hover:border-[#dfb15b]/55 transition-colors flex flex-col justify-between gap-6 min-h-[210px] group"
+                transition={{ duration: 0.48, delay: idx * 0.05, ease: EASE_SETTLE }}
+                whileHover={{ y: -4 }}
+                className="relative overflow-hidden p-7 rounded-2xl bg-[#071e16] border border-[#dfb15b]/16 hover:border-[#dfb15b]/55 transition-colors flex flex-col justify-between gap-7 min-h-[228px] shadow-[0_16px_44px_rgba(0,0,0,0.34)] group"
               >
+                <div
+                  className="gold-hairline absolute top-0 inset-x-6 opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-20"
+                  aria-hidden="true"
+                />
                 <img
                   src={item.image}
                   alt=""
                   aria-hidden="true"
-                  className="absolute inset-0 w-full h-full object-cover opacity-28 group-hover:opacity-40 transition-opacity duration-500"
+                  className="absolute inset-0 w-full h-full object-cover opacity-26 group-hover:opacity-38 group-hover:scale-105 transition-all duration-700"
                   loading="lazy"
                   decoding="async"
                   referrerPolicy="no-referrer"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#06130e]/95 via-[#081a13]/82 to-[#091c15]/55" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#03100b]/96 via-[#051a12]/84 to-[#061e15]/58" />
 
-                <div className="relative z-10 space-y-2.5">
+                <div className="relative z-10 space-y-3">
                   <span className="font-mono tabular-nums text-xs text-[#fce09b]">{item.num}</span>
-                  <h3 className="font-display font-semibold text-lg text-[#ffffff]">
+                  <h3 className="font-display font-semibold text-xl text-[#f8f4ea]">
                     {item.title}
                   </h3>
-                  <p className="text-sm text-[#d4e3db] leading-relaxed">{item.description}</p>
+                  <p className="text-sm text-[#dfd9cc] leading-relaxed">{item.description}</p>
                 </div>
 
                 {item.num === '06' && appReleases.apk && (
@@ -318,45 +482,97 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
         </div>
       </section>
 
-      {/* 5. Consolidated App Download Hub */}
-      <section id="download-app" className="py-16 sm:py-24 border-t border-[#1b382c]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+      {/* 6. How It Works (Clean Architectural 3-Step Journey) */}
+      <section className="py-16 sm:py-24 border-t border-[#dfb15b]/15 bg-[#04140e]/70">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
           <motion.div
             initial={{ opacity: 0, y: 16 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 'some' }}
             transition={{ duration: 0.5, ease: EASE_SETTLE }}
-            className="rounded-3xl bg-[#0b1f18]/85 border border-[#224738] p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center"
+            className="space-y-3 max-w-2xl"
           >
+            <span className="text-xs font-medium tracking-[0.2em] text-[#dfb15b]">
+              How It Works
+            </span>
+            <h2
+              className="font-display font-bold text-3xl sm:text-4xl text-[#f8f4ea] tracking-tight"
+              style={{ textWrap: 'balance' }}
+            >
+              Three Calm Steps Into Daily Presence
+            </h2>
+          </motion.div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-10">
+            {HOW_IT_WORKS_STEPS.map((item, idx) => (
+              <motion.div
+                key={item.step}
+                initial={{ opacity: 0, y: 18 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 'some' }}
+                transition={{ duration: 0.48, delay: idx * 0.08, ease: EASE_SETTLE }}
+                className="space-y-3.5 pt-6 border-t border-[#dfb15b]/30"
+              >
+                <span className="font-serif text-3xl font-semibold gold-foil-text">
+                  {item.step}
+                </span>
+                <h3 className="font-display font-semibold text-xl text-[#f8f4ea]">
+                  {item.title}
+                </h3>
+                <p className="text-sm text-[#d8d4c8] leading-relaxed">{item.description}</p>
+              </motion.div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 7. Consolidated Luxury App Download Hub */}
+      <section id="download-app" className="py-20 sm:py-24 border-t border-[#dfb15b]/15">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 'some' }}
+            transition={{ duration: 0.55, ease: EASE_SETTLE }}
+            className="glass-sanctuary relative overflow-hidden rounded-3xl p-7 sm:p-12 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center shadow-[0_24px_70px_rgba(0,0,0,0.45)]"
+          >
+            <div className="gold-hairline absolute top-0 inset-x-12" aria-hidden="true" />
             <div className="lg:col-span-7 space-y-6">
               <div className="flex items-center gap-4">
                 <img
                   src={MUSLIM_HABIBI_APP_ICON}
                   alt="Muslim Habibi Icon"
-                  className="w-14 h-14 object-contain shrink-0"
+                  className="w-16 h-16 object-contain shrink-0 drop-shadow-md"
                   loading="lazy"
                   decoding="async"
                   referrerPolicy="no-referrer"
                 />
                 <div>
-                  <h2 className="font-display font-bold text-2xl sm:text-3xl text-[#f5f8f6]">
+                  <h2 className="font-display font-bold text-2xl sm:text-3xl text-[#f8f4ea]">
                     Get Muslim Habibi
                   </h2>
-                  <p className="text-sm text-[#9cb5a8] mt-0.5">
+                  <p className="text-sm text-[#c7d4cd] mt-0.5">
                     Google Play, direct Android APK/AAB, or instant Web App
                   </p>
                 </div>
               </div>
 
               {appReleases.apk && (
-                <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-[#cbdcd3] border-y border-[#1d3b2f] py-3">
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-[#dfd9cc] border-y border-[#dfb15b]/18 py-3">
                   <span>
-                    APK <strong className="font-mono tabular-nums text-[#fce09b]">v{appReleases.apk.version}</strong>
+                    APK{' '}
+                    <strong className="font-mono tabular-nums text-[#fce09b]">
+                      v{appReleases.apk.version}
+                    </strong>
                   </span>
                   <span aria-hidden="true">·</span>
-                  <span className="font-mono tabular-nums">{formatBuildSize(appReleases.apk.sizeBytes)}</span>
+                  <span className="font-mono tabular-nums">
+                    {formatBuildSize(appReleases.apk.sizeBytes)}
+                  </span>
                   <span aria-hidden="true">·</span>
-                  <span className="font-mono tabular-nums">{appReleases.apk.downloadCount} downloads</span>
+                  <span className="font-mono tabular-nums">
+                    {appReleases.apk.downloadCount} downloads
+                  </span>
                 </div>
               )}
 
@@ -366,7 +582,7 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
                     href={appReleases.apk.downloadUrl}
                     download={appReleases.apk.fileName}
                     onClick={() => sereneAudio.playClickSound()}
-                    className="min-h-[44px] px-6 rounded-full bg-[#dfb15b] hover:bg-[#fce09b] text-[#08120e] font-semibold text-sm flex items-center gap-2 transition-colors whitespace-nowrap"
+                    className="min-h-[46px] px-7 rounded-full bg-gradient-to-r from-[#fce09b] via-[#dfb15b] to-[#d4a44a] hover:brightness-110 text-[#04140e] font-semibold text-sm flex items-center gap-2 transition-all whitespace-nowrap"
                   >
                     <Download className="w-4 h-4" />
                     <span>Download APK</span>
@@ -377,7 +593,7 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => sereneAudio.playClickSound()}
-                    className="min-h-[44px] px-6 rounded-full bg-[#dfb15b] hover:bg-[#fce09b] text-[#08120e] font-semibold text-sm flex items-center gap-2 transition-colors whitespace-nowrap"
+                    className="min-h-[46px] px-7 rounded-full bg-gradient-to-r from-[#fce09b] via-[#dfb15b] to-[#d4a44a] hover:brightness-110 text-[#04140e] font-semibold text-sm flex items-center gap-2 transition-all whitespace-nowrap"
                   >
                     <Download className="w-4 h-4" />
                     <span>Google Play</span>
@@ -389,7 +605,7 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
                     href={PLAY_STORE_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-h-[44px] px-5 rounded-full border border-[#2d5a47] hover:border-[#85e3b3] text-[#f5f8f6] text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                    className="min-h-[46px] px-5 rounded-full border border-[#dfb15b]/35 hover:border-[#fce09b] text-[#f8f4ea] text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap"
                   >
                     <span>Google Play</span>
                     <ArrowUpRight className="w-3.5 h-3.5 text-[#85e3b3]" />
@@ -401,7 +617,7 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
                     href={appReleases.aab.downloadUrl}
                     download={appReleases.aab.fileName}
                     onClick={() => sereneAudio.playClickSound()}
-                    className="min-h-[44px] px-5 rounded-full border border-[#34d399]/40 hover:border-[#85e3b3] text-[#85e3b3] text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                    className="min-h-[46px] px-5 rounded-full border border-[#34d399]/40 hover:border-[#85e3b3] text-[#85e3b3] text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>AAB Bundle (v{appReleases.aab.version})</span>
@@ -412,8 +628,7 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
               </div>
             </div>
 
-            {/* Quiet Install Steps */}
-            <div className="lg:col-span-5 lg:border-l lg:border-[#1e3d30] lg:pl-10 space-y-4 text-sm text-[#cbdcd3]">
+            <div className="lg:col-span-5 lg:border-l lg:border-[#dfb15b]/18 lg:pl-10 space-y-4 text-sm text-[#dfd9cc]">
               <div className="flex gap-3">
                 <span className="font-mono tabular-nums text-xs text-[#fce09b] pt-0.5">01</span>
                 <span>Install from Google Play or download the direct Android APK.</span>
@@ -431,8 +646,8 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
         </div>
       </section>
 
-      {/* 6. Live App Preview */}
-      <section id="live-preview" className="py-16 sm:py-24 border-t border-[#1b382c]">
+      {/* 8. Live App Preview */}
+      <section id="live-preview" className="py-16 sm:py-24 border-t border-[#dfb15b]/15">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
           <motion.div
             initial={{ opacity: 0, y: 14 }}
@@ -442,21 +657,24 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
             className="flex flex-col md:flex-row md:items-end justify-between gap-4"
           >
             <div className="space-y-2">
-              <h2 className="font-display font-bold text-2xl sm:text-4xl text-[#f5f8f6] tracking-tight">
+              <span className="text-xs font-medium tracking-[0.2em] text-[#dfb15b]">
+                Interactive Experience
+              </span>
+              <h2 className="font-display font-bold text-3xl sm:text-4xl text-[#f8f4ea] tracking-tight">
                 Live Preview
               </h2>
-              <p className="text-sm text-[#9cb5a8]">{LIVE_APP_DISPLAY}</p>
+              <p className="text-sm text-[#c7d4cd]">{LIVE_APP_DISPLAY}</p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center bg-[#0b1f18] p-1 rounded-full border border-[#1f4234]">
+              <div className="flex items-center bg-[#071f17] p-1 rounded-full border border-[#dfb15b]/22">
                 <button
                   type="button"
                   onClick={() => setPreviewDevice('mobile')}
                   className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-full transition-colors cursor-pointer ${
                     previewDevice === 'mobile'
-                      ? 'bg-[#1b4332] text-[#fce09b]'
-                      : 'text-[#9cb5a8] hover:text-[#f5f8f6]'
+                      ? 'bg-[#174030] text-[#fce09b]'
+                      : 'text-[#b6c7be] hover:text-[#f8f4ea]'
                   }`}
                   aria-label="Mobile Frame"
                 >
@@ -467,8 +685,8 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
                   onClick={() => setPreviewDevice('tablet')}
                   className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-full transition-colors cursor-pointer ${
                     previewDevice === 'tablet'
-                      ? 'bg-[#1b4332] text-[#fce09b]'
-                      : 'text-[#9cb5a8] hover:text-[#f5f8f6]'
+                      ? 'bg-[#174030] text-[#fce09b]'
+                      : 'text-[#b6c7be] hover:text-[#f8f4ea]'
                   }`}
                   aria-label="Tablet Frame"
                 >
@@ -479,8 +697,8 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
                   onClick={() => setPreviewDevice('desktop')}
                   className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-full transition-colors cursor-pointer ${
                     previewDevice === 'desktop'
-                      ? 'bg-[#1b4332] text-[#fce09b]'
-                      : 'text-[#9cb5a8] hover:text-[#f5f8f6]'
+                      ? 'bg-[#174030] text-[#fce09b]'
+                      : 'text-[#b6c7be] hover:text-[#f8f4ea]'
                   }`}
                   aria-label="Desktop Frame"
                 >
@@ -491,7 +709,7 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
               <button
                 type="button"
                 onClick={() => setIframeKey((k) => k + 1)}
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full text-[#cbdcd3] hover:text-[#ffffff] hover:bg-[#132d23] transition-colors cursor-pointer"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full text-[#dfd9cc] hover:text-[#f8f4ea] hover:bg-[#103628] transition-colors cursor-pointer"
                 aria-label="Reload Preview"
               >
                 <RefreshCw className="w-4 h-4" />
@@ -500,7 +718,7 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
               <button
                 type="button"
                 onClick={onOpenLiveAppModal}
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full text-[#cbdcd3] hover:text-[#85e3b3] hover:bg-[#132d23] transition-colors cursor-pointer"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full text-[#dfd9cc] hover:text-[#85e3b3] hover:bg-[#103628] transition-colors cursor-pointer"
                 aria-label="Fullscreen Preview"
               >
                 <Maximize2 className="w-4 h-4" />
@@ -513,7 +731,7 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 'some' }}
             transition={{ duration: 0.5, ease: EASE_SETTLE }}
-            className="rounded-3xl bg-[#071510] border border-[#1f4234] p-3 sm:p-6 flex items-center justify-center"
+            className="rounded-3xl bg-[#05150f] border border-[#dfb15b]/20 p-3 sm:p-6 flex items-center justify-center shadow-[0_24px_70px_rgba(0,0,0,0.45)]"
           >
             <div
               className={`h-[500px] sm:h-[600px] transition-all duration-300 rounded-2xl overflow-hidden border border-[#2d5a47] shadow-xl bg-white ${
@@ -537,39 +755,66 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
         </div>
       </section>
 
-      {/* 7. Single Calm VIP Pass & Support Strip */}
-      <section className="py-16 sm:py-20 border-t border-[#1b382c]">
+      {/* 9. Powerful Closing Call-to-Action & Community Trust */}
+      <section className="relative py-24 sm:py-32 border-t border-[#dfb15b]/20 overflow-hidden bg-[#04150f]">
+        <div
+          className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(223,177,91,0.16)_0%,rgba(6,36,26,0.65)_48%,transparent_75%)] pointer-events-none"
+          aria-hidden="true"
+        />
+        <div className="absolute inset-0 bg-islamic-pattern opacity-35 pointer-events-none" />
+
         <motion.div
-          initial={{ opacity: 0, y: 16 }}
+          initial={{ opacity: 0, y: 18 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 'some' }}
-          transition={{ duration: 0.5, ease: EASE_SETTLE }}
-          className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6"
+          transition={{ duration: 0.55, ease: EASE_SETTLE }}
+          className="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-7"
         >
-          <div className="space-y-2">
-            <h2 className="font-display font-bold text-2xl sm:text-3xl text-[#f5f8f6]">
-              {vipPass ? 'Your 1-Month Pass Is Active' : 'Claim One Free Month'}
+          <img
+            src={MUSLIM_HABIBI_APP_ICON}
+            alt="Muslim Habibi"
+            className="w-16 h-16 mx-auto object-contain drop-shadow-[0_12px_28px_rgba(0,0,0,0.6)]"
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+          />
+
+          <div className="space-y-3">
+            <h2
+              className="font-display font-bold text-3xl sm:text-5xl text-[#f8f4ea] tracking-tight"
+              style={{ textWrap: 'balance' }}
+            >
+              {vipPass ? (
+                'Your 1-Month Pass Is Active'
+              ) : (
+                <>
+                  Begin Your{' '}
+                  <span className="font-serif italic font-semibold gold-foil-text">
+                    Free Month
+                  </span>
+                </>
+              )}
             </h2>
-            <p className="text-sm sm:text-base text-[#cbdcd3] max-w-xl mx-auto">
+            <p className="text-sm sm:text-lg text-[#dfd9cc] max-w-xl mx-auto leading-relaxed">
               {vipPass ? (
                 <span className="inline-flex items-center gap-1.5">
-                  <Lock className="w-3.5 h-3.5 text-[#85e3b3]" />
+                  <Lock className="w-4 h-4 text-[#85e3b3]" />
                   <span>Locked to {vipPass.userEmail}</span>
                 </span>
               ) : (
-                'Sign in once to receive your unique 30-day access code for Web and Android.'
+                'Sign in once to receive your unique 30-day access code for both Web and Android, or reach our team directly.'
               )}
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 pt-1">
             <button
               type="button"
               onClick={() => {
                 sereneAudio.playClickSound();
                 onOpenVipModal();
               }}
-              className="min-h-[46px] px-7 rounded-full bg-[#dfb15b] hover:bg-[#fce09b] text-[#08120e] text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              className="min-h-[50px] px-8 rounded-full bg-gradient-to-r from-[#fce09b] via-[#dfb15b] to-[#d4a44a] hover:brightness-110 text-[#04140e] text-sm font-semibold inline-flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap shadow-[0_12px_32px_rgba(223,177,91,0.3)]"
             >
               <Gift className="w-4 h-4" />
               <span>{vipPass ? vipPass.code : 'Get 1-Month Code'}</span>
@@ -578,13 +823,13 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
             <button
               type="button"
               onClick={() => onOpenInquiryModal('General Inquiry', 'send')}
-              className="min-h-[46px] px-6 rounded-full border border-[#2d5a47] hover:border-[#85e3b3] text-[#f5f8f6] text-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
+              className="min-h-[50px] px-7 rounded-full border border-[#dfb15b]/40 hover:border-[#fce09b] text-[#f8f4ea] text-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
             >
               Send Inquiry
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-[#9cb5a8] pt-1">
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-[#c7d4cd] pt-2">
             <a
               href={`mailto:${OFFICIAL_INQUIRIES_EMAIL}`}
               className="inline-flex items-center gap-1.5 hover:text-[#fce09b] transition-colors"

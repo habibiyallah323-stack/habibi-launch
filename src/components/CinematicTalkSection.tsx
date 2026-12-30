@@ -9,6 +9,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { useCinema, NarratorStyle } from '../context/CinemaContext';
+import { useThemeSong } from '../context/ThemeSongContext';
 import { ISLAMIC_LANDMARKS } from '../navigation';
 import { sereneAudio } from '../utils/audioPlayer';
 
@@ -31,6 +32,9 @@ export const CinematicTalkSection: React.FC = () => {
     spokenWordIndex,
     progressPercent,
     isSpeechSpeaking,
+    isAudioLoading,
+    audioError,
+    isTextFallbackActive,
     togglePlay,
     nextScene,
     prevScene,
@@ -40,35 +44,60 @@ export const CinematicTalkSection: React.FC = () => {
     setNarratorStyle,
   } = useCinema();
 
+  const {
+    isPlaying: isSongPlaying,
+    needsUserGesture,
+    playSong,
+    startThemeAndStory,
+  } = useThemeSong();
+
   const landmark = ISLAMIC_LANDMARKS[currentSceneIndex % ISLAMIC_LANDMARKS.length];
   const words = currentScene.narration.split(/\s+/).filter(Boolean);
   const speeds = [0.85, 0.92, 1.0, 1.15];
 
+  const handlePlayStoryOrPause = () => {
+    if (!isPlaying || isTextFallbackActive) {
+      startThemeAndStory({ fromUserGesture: true });
+    } else {
+      togglePlay();
+    }
+  };
+
   return (
     <section
       id="cinematic-talk"
-      className="py-16 sm:py-24"
+      className="py-16 sm:py-24 relative"
     >
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
         {/* Clean Section Heading */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 max-w-4xl">
-          <div className="space-y-2">
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 'some' }}
+          transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+          className="flex flex-col md:flex-row md:items-end justify-between gap-4 max-w-4xl"
+        >
+          <div className="space-y-2.5">
+            <span className="text-xs font-medium tracking-[0.18em] text-[#dfb15b]">
+              Spoken Sanctuary Tour
+            </span>
             <h2
-              className="font-display font-bold text-2xl sm:text-4xl text-[#f5f8f6] tracking-tight"
+              className="font-display font-bold text-3xl sm:text-4xl text-[#f8f4ea] tracking-tight"
               style={{ textWrap: 'balance' }}
             >
               Hear the Story
             </h2>
-            <p className="text-sm sm:text-base text-[#cbdcd3] leading-relaxed">
+            <p className="text-sm sm:text-base text-[#d8d4c8] leading-relaxed">
               The theme song lowers automatically so every chapter reads clearly.
             </p>
           </div>
-        </div>
+        </motion.div>
 
-        {/* Calm Split Stage: Widescreen Narration + Clean Typographic Chapters */}
+        {/* Split Stage: Widescreen Narration + Integrated Theme Song Card & Chapters */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
           {/* Active Narration Stage */}
-          <div className="lg:col-span-8 rounded-3xl overflow-hidden border border-[#244c3b] bg-[#0b1c15] relative min-h-[420px] sm:min-h-[460px] flex flex-col justify-between">
+          <div className="lg:col-span-8 rounded-3xl overflow-hidden border border-[#dfb15b]/22 bg-[#071e16] shadow-[0_28px_80px_rgba(0,0,0,0.48)] relative min-h-[440px] sm:min-h-[480px] flex flex-col justify-between">
+            <div className="gold-hairline absolute top-0 inset-x-10 z-20" aria-hidden="true" />
             {/* Subtle Landmark Backdrop */}
             <div className="absolute inset-0">
               <AnimatePresence mode="wait">
@@ -153,6 +182,18 @@ export const CinematicTalkSection: React.FC = () => {
                     );
                   })}
                 </p>
+
+                {audioError && (
+                  <p className="text-xs text-[#fce09b]/90">
+                    {audioError}
+                  </p>
+                )}
+
+                {!audioError && needsUserGesture && !isSongPlaying && (
+                  <p className="text-xs text-[#fce09b]/90">
+                    Tap Play below to start both the theme song and studio narration together.
+                  </p>
+                )}
               </div>
 
               {/* Progress & Minimal Playback Controls */}
@@ -165,7 +206,7 @@ export const CinematicTalkSection: React.FC = () => {
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={prevScene}
@@ -177,10 +218,10 @@ export const CinematicTalkSection: React.FC = () => {
 
                     <button
                       type="button"
-                      onClick={togglePlay}
+                      onClick={handlePlayStoryOrPause}
                       className="px-5 min-h-[42px] rounded-full bg-[#dfb15b] hover:bg-[#fce09b] text-[#08120e] font-semibold text-xs flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                     >
-                      {isPlaying ? (
+                      {isPlaying && !isTextFallbackActive ? (
                         <>
                           <Pause className="w-3.5 h-3.5" />
                           <span>Pause Story</span>
@@ -188,10 +229,20 @@ export const CinematicTalkSection: React.FC = () => {
                       ) : (
                         <>
                           <Play className="w-3.5 h-3.5 ml-0.5" />
-                          <span>Play Story</span>
+                          <span>{isSongPlaying ? 'Play Story' : 'Play Theme & Story'}</span>
                         </>
                       )}
                     </button>
+
+                    {isPlaying && !isSongPlaying && (
+                      <button
+                        type="button"
+                        onClick={() => playSong({ fromUserGesture: true })}
+                        className="px-4 min-h-[40px] rounded-full border border-[#dfb15b]/45 bg-[#0e2a20]/80 hover:bg-[#174031] text-[#fce09b] text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        Start Theme
+                      </button>
+                    )}
 
                     <button
                       type="button"
@@ -228,7 +279,17 @@ export const CinematicTalkSection: React.FC = () => {
                       ) : (
                         <VolumeX className="w-3.5 h-3.5 text-[#e07a5f]" />
                       )}
-                      <span>{isVoiceEnabled ? (isSpeechSpeaking ? 'Speaking' : 'Voice on') : 'Muted'}</span>
+                      <span>
+                        {!isVoiceEnabled
+                          ? 'Muted'
+                          : isAudioLoading
+                          ? 'Loading…'
+                          : isSpeechSpeaking
+                          ? 'Speaking'
+                          : isTextFallbackActive
+                          ? 'Reading'
+                          : 'Voice on'}
+                      </span>
                     </button>
                   </div>
                 </div>

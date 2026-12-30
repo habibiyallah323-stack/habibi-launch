@@ -12,7 +12,15 @@ class SereneAudioController {
       this.ctx = new AudioContextClass();
     }
     if (this.ctx.state === 'suspended') {
-      this.ctx.resume();
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
+  public unlock() {
+    try {
+      this.initContext();
+    } catch {
+      // Ignore if AudioContext is unavailable
     }
   }
 

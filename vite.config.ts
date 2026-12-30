@@ -139,6 +139,7 @@ export default defineConfig(({ command }) => {
             motion: ['motion'],
             firebase: ['firebase/app', 'firebase/firestore', 'firebase/auth'],
             icons: ['lucide-react'],
+            three: ['three'],
           },
         },
       },

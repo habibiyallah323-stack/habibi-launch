@@ -1,149 +1,18 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { sereneAudio } from '../utils/audioPlayer';
+import { CINEMA_SCENES, type CinemaScene, type NarratorStyle } from '../data/storyScenes';
 
-export type NarratorStyle = 'storyteller' | 'warm-guide' | 'scholar';
+export { CINEMA_SCENES };
+export type { CinemaScene, NarratorStyle };
 
-export interface CinemaScene {
-  id: number;
-  title: string;
-  arabicTitle: string;
-  subtitle: string;
-  narration: string;
-  icon: string;
-  badge: string;
-  lightTone: string;
-}
+const VOICE_DISPLAY_NAMES: Record<NarratorStyle, string> = {
+  storyteller: 'Studio Storyteller',
+  'warm-guide': 'Studio Warm Guide',
+  scholar: 'Studio Calm',
+};
 
-export const CINEMA_SCENES: CinemaScene[] = [
-  {
-    id: 1,
-    title: 'Everyday Worship, Told the Habibi Way',
-    arabicTitle: 'أوقات الصلاة والأذان بروح حَبيبي',
-    subtitle: 'How a daily Islamic app works—elevated with calm unity on Web & Play Store',
-    narration:
-      'Imagine waking before dawn to a quiet breeze, instead of a jarring alarm. Most Islamic apps simply hand you a timetable and leave you walking alone... Yet Muslim Habibi welcomes you in, aligns your heart with the sun and moon, gently calls you to Fajr, and gathers believers across the earth into one warm sanctuary—on the web and as an Android APK on Google Play.',
-    icon: '🕌',
-    badge: 'THE HABIBI WAY',
-    lightTone: 'from-[#34d399]/18 via-[#dfb15b]/12 to-transparent',
-  },
-  {
-    id: 2,
-    title: 'The Khatam Journey & Guided Insights',
-    arabicTitle: 'رحلة ختم القرآن الكريم والتدبر',
-    subtitle: 'From daily Quran pages to meaningful spiritual milestones',
-    narration:
-      'Every great journey begins with a single page turned in stillness. Where ordinary apps store static verses, the Habibi way walks beside you chapter by chapter... guiding your personal Khatam journey with clear daily milestones, timeless Hadith stories, and heartfelt Duas whenever your spirit seeks peace.',
-    icon: '📖',
-    badge: 'KHATAM JOURNEY',
-    lightTone: 'from-[#dfb15b]/18 via-[#1b4332]/20 to-transparent',
-  },
-  {
-    id: 3,
-    title: 'Footsteps to Makkah: Hajj, Umrah & Qibla',
-    arabicTitle: 'دليل الحج والعمرة وبوصلة القبلة',
-    subtitle: 'Sacred pilgrimage guidance paired with Kaaba orientation',
-    narration:
-      'Close your eyes and picture the white marble courtyard around the Holy Kaaba. Whether you are kneeling upon your prayer rug at home or preparing your Ihram bags for pilgrimage... Muslim Habibi blends a living Qibla compass with a calm, step-by-step Hajj and Umrah guide, whispering the prayers of Tawaf and Sa’i right at your side.',
-    icon: '🕋',
-    badge: 'HAJJ & UMRAH',
-    lightTone: 'from-[#34d399]/18 via-[#0e1e17]/20 to-transparent',
-  },
-  {
-    id: 4,
-    title: 'One Global Ummah Around the Earth',
-    arabicTitle: 'ساحة التواصل • أمة واحدة',
-    subtitle: 'Connecting Muslims across continents in faith and brotherhood',
-    narration:
-      'From lanterns glowing in Madinah to quiet courtyards in London, Cairo, Jakarta, and Kuala Lumpur... no believer was meant to walk alone. Step into the Muslim Habibi Chat Area, share sincere prayers across oceans, support Firdaws Charity, and discover our global centre of unity built for Muslims everywhere.',
-    icon: '🌍',
-    badge: 'UNITY & CHAT',
-    lightTone: 'from-[#85e3b3]/18 via-[#dfb15b]/12 to-transparent',
-  },
-  {
-    id: 5,
-    title: 'Your Personal Key for One Free Month',
-    arabicTitle: 'شهر مجاني بكود خاص لحسابك',
-    subtitle: 'One distinct code locked to your signed-in account',
-    narration:
-      'And before our story pauses, here is a gift kept especially for you. Sign in once inside Muslim Habibi, and your account unlocks its own unique code—permanently tied to your profile—granting one full free month of premium sanctuary access across both the Web App and the Android APK.',
-    icon: '🌙',
-    badge: '1-MONTH FREE PASS',
-    lightTone: 'from-[#dfb15b]/20 via-[#1b4332]/20 to-transparent',
-  },
-];
-
-interface StoryBeat {
-  text: string;
-  startWordIndex: number;
-  wordCount: number;
-  pauseAfterMs: number;
-  pitchFactor: number;
-  rateFactor: number;
-}
-
-function splitNarrationIntoBeats(text: string): StoryBeat[] {
-  // Split at sentence endings or reflective ellipsis while keeping natural cadence
-  const rawChunks = text
-    .split(/(?<=[.!?])\s+|(?<=\.\.\.)\s+/)
-    .map((chunk) => chunk.trim())
-    .filter(Boolean);
-
-  let wordCursor = 0;
-  return rawChunks.map((chunk, idx) => {
-    const words = chunk.split(/\s+/).filter(Boolean);
-    const isEllipsis = chunk.includes('...');
-    const isLast = idx === rawChunks.length - 1;
-
-    // Gentle storytelling pitch contour: warm rise on early beats, soothing settle at close
-    const pitchFactor = idx === 0 ? 0.99 : isLast ? 0.96 : 1.01;
-    const rateFactor = isEllipsis ? 0.93 : isLast ? 0.95 : 0.97;
-    const pauseAfterMs = isLast ? 450 : isEllipsis ? 420 : 300;
-
-    const beat: StoryBeat = {
-      text: chunk,
-      startWordIndex: wordCursor,
-      wordCount: words.length,
-      pauseAfterMs,
-      pitchFactor,
-      rateFactor,
-    };
-    wordCursor += words.length;
-    return beat;
-  });
-}
-
-function scoreStorytellingVoice(voice: SpeechSynthesisVoice): number {
-  const name = voice.name.toLowerCase();
-  const lang = voice.lang.toLowerCase();
-  if (!lang.startsWith('en')) return -1;
-
-  let score = 0;
-  if (name.includes('natural')) score += 60;
-  if (name.includes('online')) score += 45;
-  if (name.includes('aria') || name.includes('brian') || name.includes('andrew')) score += 35;
-  if (name.includes('guy') || name.includes('daniel') || name.includes('arthur') || name.includes('oliver')) score += 32;
-  if (name.includes('serena') || name.includes('moira') || name.includes('samantha') || name.includes('ava')) score += 28;
-  if (name.includes('google uk english')) score += 30;
-  if (name.includes('google us english')) score += 22;
-  if (lang === 'en-gb') score += 10;
-  if (name.includes('compact') || name.includes('espeak')) score -= 30;
-  if (!voice.localService) score += 8;
-  return score;
-}
-
-function selectBestStorytellingVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
-  if (!voices || voices.length === 0) return null;
-  let best: SpeechSynthesisVoice | null = null;
-  let bestScore = -999;
-
-  for (const voice of voices) {
-    const score = scoreStorytellingVoice(voice);
-    if (score > bestScore) {
-      bestScore = score;
-      best = voice;
-    }
-  }
-  return bestScore >= 0 ? best : voices.find((v) => v.lang.startsWith('en')) || null;
+function getStoryAudioUrl(sceneId: number, style: NarratorStyle): string {
+  return `/api/story/audio/${sceneId}?style=${encodeURIComponent(style)}`;
 }
 
 interface CinemaContextType {
@@ -158,6 +27,9 @@ interface CinemaContextType {
   spokenWordIndex: number;
   progressPercent: number;
   isSpeechSpeaking: boolean;
+  isAudioLoading: boolean;
+  audioError: string | null;
+  isTextFallbackActive: boolean;
   divineLightLevel: number;
   viewMode: 'mobile' | 'tablet' | 'cinema';
   isFloatingWidgetOpen: boolean;
@@ -165,13 +37,14 @@ interface CinemaContextType {
   isThemeSongActive: boolean;
   hasStoryStarted: boolean;
 
-  play: () => void;
+  play: (options?: { forceRestart?: boolean }) => void;
   pause: () => void;
   togglePlay: () => void;
   nextScene: () => void;
   prevScene: () => void;
   goToScene: (index: number) => void;
   toggleVoice: () => void;
+  retryVoice: () => void;
   setSpeechSpeed: (speed: number) => void;
   setNarratorStyle: (style: NarratorStyle) => void;
   setDivineLightLevel: (level: number) => void;
@@ -179,6 +52,7 @@ interface CinemaContextType {
   setIsFloatingWidgetOpen: (open: boolean) => void;
   setIsWidgetMinimized: (minimized: boolean) => void;
   toggleWidgetMinimized: () => void;
+  unlockSpeech: () => void;
   notifyThemeSongStarted: () => void;
   notifyThemeSongPaused: () => void;
 }
@@ -195,260 +69,398 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
   isSplashOpen = false,
 }) => {
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [playbackAttempt, setPlaybackAttempt] = useState<number>(0);
   const [isThemeSongActive, setIsThemeSongActive] = useState<boolean>(false);
   const [hasStoryStarted, setHasStoryStarted] = useState<boolean>(false);
   const [currentSceneIndex, setCurrentSceneIndex] = useState<number>(0);
   const [isVoiceEnabled, setIsVoiceEnabled] = useState<boolean>(true);
   const [speechSpeed, setSpeechSpeed] = useState<number>(0.92);
   const [narratorStyle, setNarratorStyle] = useState<NarratorStyle>('storyteller');
-  const [activeVoiceName, setActiveVoiceName] = useState<string>('Storyteller Voice');
-  const [voicesVersion, setVoicesVersion] = useState<number>(0);
   const [spokenWordIndex, setSpokenWordIndex] = useState<number>(-1);
   const [progressPercent, setProgressPercent] = useState<number>(0);
   const [isSpeechSpeaking, setIsSpeechSpeaking] = useState<boolean>(false);
+  const [isAudioLoading, setIsAudioLoading] = useState<boolean>(false);
+  const [audioError, setAudioError] = useState<string | null>(null);
+  const [isTextFallbackActive, setIsTextFallbackActive] = useState<boolean>(false);
   const [divineLightLevel, setDivineLightLevel] = useState<number>(85);
   const [viewMode, setViewMode] = useState<'mobile' | 'tablet' | 'cinema'>('mobile');
   const [isFloatingWidgetOpen, setIsFloatingWidgetOpen] = useState<boolean>(true);
   const [isWidgetMinimized, setIsWidgetMinimized] = useState<boolean>(false);
 
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const beatTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const progressIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const preloadAudioRef = useRef<HTMLAudioElement | null>(null);
+  const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fallbackTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const fallbackEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const playbackRunIdRef = useRef<number>(0);
+  const hasStoryStartedRef = useRef<boolean>(false);
+  const isTextFallbackRef = useRef<boolean>(false);
 
   const currentScene = CINEMA_SCENES[currentSceneIndex];
-  const narrationWords = currentScene.narration.split(/\s+/).filter(Boolean);
+  const activeVoiceName = VOICE_DISPLAY_NAMES[narratorStyle];
 
-  // Listen for asynchronous browser voice loading so natural voices are captured immediately
   useEffect(() => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    const handleVoicesChanged = () => {
-      setVoicesVersion((v) => v + 1);
-    };
-    window.speechSynthesis.addEventListener?.('voiceschanged', handleVoicesChanged);
+    hasStoryStartedRef.current = hasStoryStarted;
+  }, [hasStoryStarted]);
+
+  useEffect(() => {
+    isTextFallbackRef.current = isTextFallbackActive;
+  }, [isTextFallbackActive]);
+
+  // Create reusable HTML5 audio element once for smooth cross-platform playback alongside YouTube
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const audio = new Audio();
+    audio.preload = 'auto';
+    audioRef.current = audio;
+
+    const preloader = new Audio();
+    preloader.preload = 'auto';
+    preloadAudioRef.current = preloader;
+
     return () => {
-      window.speechSynthesis.removeEventListener?.('voiceschanged', handleVoicesChanged);
+      audio.pause();
+      audio.src = '';
+      preloader.src = '';
+      audioRef.current = null;
+      preloadAudioRef.current = null;
     };
   }, []);
 
-  const stopCurrentNarration = () => {
+  // Keep playback rate synced live without restarting the current chapter
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.playbackRate = speechSpeed;
+    }
+  }, [speechSpeed]);
+
+  // Keep mute synced live without restarting the current chapter
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.muted = !isVoiceEnabled;
+    }
+  }, [isVoiceEnabled]);
+
+  const clearTimers = useCallback(() => {
+    if (advanceTimerRef.current) {
+      clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
+    if (fallbackTimerRef.current) {
+      clearInterval(fallbackTimerRef.current);
+      fallbackTimerRef.current = null;
+    }
+    if (fallbackEndTimerRef.current) {
+      clearTimeout(fallbackEndTimerRef.current);
+      fallbackEndTimerRef.current = null;
+    }
+  }, []);
+
+  const stopAudio = useCallback(() => {
     playbackRunIdRef.current += 1;
-    if (timerRef.current) clearTimeout(timerRef.current);
-    if (beatTimeoutRef.current) clearTimeout(beatTimeoutRef.current);
-    if (progressIntervalRef.current) clearInterval(progressIntervalRef.current);
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
+    clearTimers();
+    const audio = audioRef.current;
+    if (audio) {
+      try {
+        audio.pause();
+      } catch {
+        // Ignore pause errors
+      }
+      audio.onplay = null;
+      audio.onplaying = null;
+      audio.onpause = null;
+      audio.ontimeupdate = null;
+      audio.onended = null;
+      audio.onerror = null;
+      audio.onwaiting = null;
+      audio.oncanplay = null;
     }
     setIsSpeechSpeaking(false);
-  };
+    setIsAudioLoading(false);
+    setIsTextFallbackActive(false);
+  }, [clearTimers]);
 
-  const fallbackTextTimer = (text: string, runId: number) => {
-    const words = text.split(/\s+/).filter(Boolean);
-    const wordCount = words.length;
-    const durationMs = Math.max(7000, (wordCount * 410) / speechSpeed + 2200);
-    const startTime = Date.now();
+  const unlockSpeech = useCallback(() => {
+    sereneAudio.unlock();
+    const audio = audioRef.current;
+    if (audio) {
+      try {
+        audio.muted = !isVoiceEnabled;
+        audio.playbackRate = speechSpeed;
+      } catch {
+        // Ignore
+      }
+    }
+  }, [isVoiceEnabled, speechSpeed]);
 
-    progressIntervalRef.current = setInterval(() => {
+  const runSilentReadingTimer = useCallback(
+    (text: string, runId: number) => {
       if (playbackRunIdRef.current !== runId) return;
-      const elapsed = Date.now() - startTime;
-      const pct = Math.min(100, (elapsed / durationMs) * 100);
-      setProgressPercent(pct);
+      clearTimers();
 
-      const wordIdx = Math.floor((elapsed / durationMs) * wordCount);
-      setSpokenWordIndex(wordIdx);
-    }, 60);
+      const words = text.split(/\s+/).filter(Boolean);
+      const totalWords = Math.max(1, words.length);
+      const durationMs = Math.max(5500, (totalWords * 370) / speechSpeed + 1200);
+      const startTime = Date.now();
 
-    timerRef.current = setTimeout(() => {
-      if (playbackRunIdRef.current !== runId) return;
-      setCurrentSceneIndex((prev) => (prev + 1) % CINEMA_SCENES.length);
-    }, durationMs);
-  };
+      setIsTextFallbackActive(true);
+      setIsSpeechSpeaking(false);
+      setIsAudioLoading(false);
+
+      fallbackTimerRef.current = setInterval(() => {
+        if (playbackRunIdRef.current !== runId) return;
+        const elapsed = Date.now() - startTime;
+        const ratio = Math.min(1, elapsed / durationMs);
+        const idx = Math.min(totalWords - 1, Math.floor(ratio * totalWords));
+        setSpokenWordIndex(idx);
+        setProgressPercent(Math.min(100, ratio * 100));
+      }, 80);
+
+      fallbackEndTimerRef.current = setTimeout(() => {
+        if (playbackRunIdRef.current !== runId) return;
+        setCurrentSceneIndex((prev) => (prev + 1) % CINEMA_SCENES.length);
+      }, durationMs);
+    },
+    [clearTimers, speechSpeed]
+  );
+
+  // Preload next chapter audio quietly once the current scene is actively playing
+  const preloadNextScene = useCallback((sceneIdx: number, style: NarratorStyle) => {
+    const nextIdx = (sceneIdx + 1) % CINEMA_SCENES.length;
+    const nextSceneObj = CINEMA_SCENES[nextIdx];
+    const nextUrl = getStoryAudioUrl(nextSceneObj.id, style);
+    const preloader = preloadAudioRef.current;
+    if (preloader && preloader.src !== new URL(nextUrl, window.location.origin).href) {
+      preloader.src = nextUrl;
+      preloader.load();
+    }
+  }, []);
 
   useEffect(() => {
-    stopCurrentNarration();
+    stopAudio();
     const runId = playbackRunIdRef.current;
     setSpokenWordIndex(-1);
     setProgressPercent(0);
+    setAudioError(null);
 
     if (!isPlaying || isSplashOpen) return;
 
     const scene = CINEMA_SCENES[currentSceneIndex];
-    const isSynthAvailable = typeof window !== 'undefined' && 'speechSynthesis' in window;
+    const words = scene.narration.split(/\s+/).filter(Boolean);
+    const totalWords = Math.max(1, words.length);
 
-    if (isVoiceEnabled && isSynthAvailable) {
-      const voices = window.speechSynthesis.getVoices();
-      const preferredVoice = selectBestStorytellingVoice(voices);
-      if (preferredVoice) {
-        setActiveVoiceName(preferredVoice.name.replace(/Microsoft |Google /g, '').split('(')[0].trim());
-      } else {
-        setActiveVoiceName('Storyteller Voice');
+    if (!isVoiceEnabled) {
+      runSilentReadingTimer(scene.narration, runId);
+      return;
+    }
+
+    const audio = audioRef.current;
+    if (!audio) {
+      runSilentReadingTimer(scene.narration, runId);
+      return;
+    }
+
+    const url = getStoryAudioUrl(scene.id, narratorStyle);
+    const absoluteUrl = new URL(url, window.location.origin).href;
+
+    setIsAudioLoading(true);
+    setIsTextFallbackActive(false);
+
+    audio.muted = false;
+    audio.volume = 1.0;
+    audio.playbackRate = speechSpeed;
+
+    audio.onwaiting = () => {
+      if (playbackRunIdRef.current !== runId) return;
+      setIsAudioLoading(true);
+    };
+
+    audio.onplaying = () => {
+      if (playbackRunIdRef.current !== runId) return;
+      setIsAudioLoading(false);
+      setIsSpeechSpeaking(true);
+      setIsTextFallbackActive(false);
+      setAudioError(null);
+      preloadNextScene(currentSceneIndex, narratorStyle);
+    };
+
+    audio.onpause = () => {
+      if (playbackRunIdRef.current !== runId) return;
+      if (!audio.ended) {
+        setIsSpeechSpeaking(false);
       }
+    };
 
-      const beats = splitNarrationIntoBeats(scene.narration);
-      const totalWords = scene.narration.split(/\s+/).filter(Boolean).length;
+    audio.ontimeupdate = () => {
+      if (playbackRunIdRef.current !== runId) return;
+      const dur = audio.duration;
+      if (!Number.isFinite(dur) || dur <= 0) return;
+      const ratio = Math.max(0, Math.min(1, audio.currentTime / dur));
+      const wordIdx = Math.min(totalWords - 1, Math.floor(ratio * totalWords));
+      setSpokenWordIndex(wordIdx);
+      setProgressPercent(ratio * 100);
+    };
 
-      // Style tuning for rich storytelling inflection
-      const basePitch =
-        narratorStyle === 'storyteller'
-          ? 0.95
-          : narratorStyle === 'warm-guide'
-          ? 1.01
-          : 0.89;
-      const styleRateScale =
-        narratorStyle === 'storyteller'
-          ? 0.92
-          : narratorStyle === 'warm-guide'
-          ? 0.96
-          : 0.88;
-
-      const speakBeat = (beatIdx: number) => {
+    audio.onended = () => {
+      if (playbackRunIdRef.current !== runId) return;
+      setIsSpeechSpeaking(false);
+      setIsAudioLoading(false);
+      setSpokenWordIndex(totalWords - 1);
+      setProgressPercent(100);
+      advanceTimerRef.current = setTimeout(() => {
         if (playbackRunIdRef.current !== runId) return;
-        if (beatIdx >= beats.length) {
-          setIsSpeechSpeaking(false);
-          setSpokenWordIndex(totalWords - 1);
-          setProgressPercent(100);
-          timerRef.current = setTimeout(() => {
-            if (playbackRunIdRef.current !== runId) return;
-            setCurrentSceneIndex((prev) => (prev + 1) % CINEMA_SCENES.length);
-          }, 1300);
-          return;
+        setCurrentSceneIndex((prev) => (prev + 1) % CINEMA_SCENES.length);
+      }, 650);
+    };
+
+    audio.onerror = async () => {
+      if (playbackRunIdRef.current !== runId) return;
+      let errMsg = 'Unable to load studio narration audio right now.';
+      try {
+        const probe = await fetch(url, { method: 'GET' });
+        if (!probe.ok) {
+          const data = (await probe.json().catch(() => null)) as { error?: string } | null;
+          if (data?.error) errMsg = data.error;
         }
+      } catch {
+        errMsg = 'Offline — showing text reading mode.';
+      }
+      if (playbackRunIdRef.current !== runId) return;
+      setAudioError(errMsg);
+      runSilentReadingTimer(scene.narration, runId);
+    };
 
-        const beat = beats[beatIdx];
-        const utterance = new SpeechSynthesisUtterance(beat.text);
-        if (preferredVoice) utterance.voice = preferredVoice;
-        utterance.rate = Math.max(0.7, Math.min(1.25, speechSpeed * styleRateScale * beat.rateFactor));
-        utterance.pitch = Math.max(0.75, Math.min(1.15, basePitch * beat.pitchFactor));
-        utterance.volume = 0.96;
-
-        let beatWordFallbackTimer: ReturnType<typeof setInterval> | null = null;
-        const beatEstimatedMs = Math.max(1800, (beat.wordCount * 420) / utterance.rate);
-        const beatStart = Date.now();
-
-        utterance.onstart = () => {
-          if (playbackRunIdRef.current !== runId) return;
-          setIsSpeechSpeaking(true);
-          setSpokenWordIndex(beat.startWordIndex);
-
-          // Gentle fallback word advance in case browser omits onboundary events
-          beatWordFallbackTimer = setInterval(() => {
-            if (playbackRunIdRef.current !== runId) return;
-            const elapsed = Date.now() - beatStart;
-            const ratio = Math.min(0.95, elapsed / beatEstimatedMs);
-            const approxWord = beat.startWordIndex + Math.floor(ratio * beat.wordCount);
-            setSpokenWordIndex((prev) => Math.max(prev, approxWord));
-            setProgressPercent(Math.min(96, ((approxWord + 1) / totalWords) * 100));
-          }, 160);
-        };
-
-        utterance.onboundary = (e) => {
-          if (playbackRunIdRef.current !== runId) return;
-          if (e.name === 'word') {
-            const sub = beat.text.substring(0, e.charIndex + e.charLength);
-            const wordsSoFar = sub.trim().split(/\s+/).filter(Boolean).length;
-            const globalIdx = beat.startWordIndex + Math.max(0, wordsSoFar - 1);
-            setSpokenWordIndex(globalIdx);
-            setProgressPercent(Math.min(97, ((globalIdx + 1) / totalWords) * 100));
-          }
-        };
-
-        utterance.onend = () => {
-          if (beatWordFallbackTimer) clearInterval(beatWordFallbackTimer);
-          if (playbackRunIdRef.current !== runId) return;
-          const endIdx = beat.startWordIndex + beat.wordCount - 1;
-          setSpokenWordIndex(endIdx);
-          setProgressPercent(Math.min(99, ((endIdx + 1) / totalWords) * 100));
-
-          beatTimeoutRef.current = setTimeout(() => {
-            speakBeat(beatIdx + 1);
-          }, beat.pauseAfterMs);
-        };
-
-        utterance.onerror = () => {
-          if (beatWordFallbackTimer) clearInterval(beatWordFallbackTimer);
-          if (playbackRunIdRef.current !== runId) return;
-          fallbackTextTimer(scene.narration, runId);
-        };
-
-        utteranceRef.current = utterance;
-        window.speechSynthesis.speak(utterance);
-      };
-
-      speakBeat(0);
+    if (audio.src !== absoluteUrl) {
+      audio.src = url;
+      audio.load();
     } else {
-      fallbackTextTimer(scene.narration, runId);
+      audio.currentTime = 0;
+    }
+
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch((err: unknown) => {
+        if (playbackRunIdRef.current !== runId) return;
+        const name = (err as { name?: string })?.name;
+        if (name === 'NotAllowedError') {
+          setIsAudioLoading(false);
+          setIsSpeechSpeaking(false);
+          setAudioError('Tap Play Story to enable studio narration.');
+          setIsPlaying(false);
+        }
+      });
     }
 
     return () => {
-      stopCurrentNarration();
+      stopAudio();
     };
-  }, [currentSceneIndex, isPlaying, isVoiceEnabled, speechSpeed, narratorStyle, voicesVersion, isSplashOpen]);
+  }, [
+    currentSceneIndex,
+    isPlaying,
+    playbackAttempt,
+    isVoiceEnabled,
+    narratorStyle,
+    isSplashOpen,
+    stopAudio,
+    runSilentReadingTimer,
+    preloadNextScene,
+  ]);
 
-  const play = () => {
+  const play = useCallback(
+    (options?: { forceRestart?: boolean }) => {
+      unlockSpeech();
+      setAudioError(null);
+      setHasStoryStarted(true);
+      setIsPlaying(true);
+      if (options?.forceRestart || isTextFallbackRef.current) {
+        setPlaybackAttempt((n) => n + 1);
+      }
+    },
+    [unlockSpeech]
+  );
+
+  const retryVoice = useCallback(() => {
+    sereneAudio.playClickSound();
+    unlockSpeech();
+    setAudioError(null);
+    setIsVoiceEnabled(true);
     setHasStoryStarted(true);
     setIsPlaying(true);
-  };
+    setPlaybackAttempt((n) => n + 1);
+  }, [unlockSpeech]);
 
-  const pause = () => {
-    stopCurrentNarration();
+  const pause = useCallback(() => {
+    stopAudio();
     setIsPlaying(false);
-  };
+  }, [stopAudio]);
 
-  const notifyThemeSongStarted = () => {
+  const notifyThemeSongStarted = useCallback(() => {
     setIsThemeSongActive(true);
-    setHasStoryStarted((started) => {
-      if (!started) {
-        setCurrentSceneIndex(0);
-      }
-      return true;
-    });
+    if (!hasStoryStartedRef.current) {
+      setCurrentSceneIndex(0);
+      setHasStoryStarted(true);
+      hasStoryStartedRef.current = true;
+    }
     setIsPlaying(true);
-  };
+  }, []);
 
-  const notifyThemeSongPaused = () => {
+  const notifyThemeSongPaused = useCallback(() => {
     setIsThemeSongActive(false);
-  };
+  }, []);
 
-  const togglePlay = () => {
+  const togglePlay = useCallback(() => {
     sereneAudio.playClickSound();
-    if (isPlaying) {
+    if (isPlaying && !isTextFallbackRef.current) {
       pause();
     } else {
-      play();
+      play({ forceRestart: isTextFallbackRef.current });
     }
-  };
+  }, [isPlaying, pause, play]);
 
-  const nextScene = () => {
+  const nextScene = useCallback(() => {
     sereneAudio.playClickSound();
-    stopCurrentNarration();
+    unlockSpeech();
+    stopAudio();
     setHasStoryStarted(true);
+    setIsPlaying(true);
     setCurrentSceneIndex((prev) => (prev + 1) % CINEMA_SCENES.length);
-  };
+  }, [stopAudio, unlockSpeech]);
 
-  const prevScene = () => {
+  const prevScene = useCallback(() => {
     sereneAudio.playClickSound();
-    stopCurrentNarration();
+    unlockSpeech();
+    stopAudio();
     setHasStoryStarted(true);
+    setIsPlaying(true);
     setCurrentSceneIndex((prev) => (prev - 1 + CINEMA_SCENES.length) % CINEMA_SCENES.length);
-  };
+  }, [stopAudio, unlockSpeech]);
 
-  const goToScene = (index: number) => {
-    sereneAudio.playClickSound();
-    stopCurrentNarration();
-    setHasStoryStarted(true);
-    setCurrentSceneIndex(index % CINEMA_SCENES.length);
-  };
+  const goToScene = useCallback(
+    (index: number) => {
+      sereneAudio.playClickSound();
+      unlockSpeech();
+      stopAudio();
+      setHasStoryStarted(true);
+      setIsPlaying(true);
+      setCurrentSceneIndex(index % CINEMA_SCENES.length);
+    },
+    [stopAudio, unlockSpeech]
+  );
 
-  const toggleVoice = () => {
+  const toggleVoice = useCallback(() => {
     sereneAudio.playClickSound();
+    unlockSpeech();
+    if (isTextFallbackRef.current && isVoiceEnabled) {
+      retryVoice();
+      return;
+    }
     setIsVoiceEnabled((prev) => !prev);
-  };
+  }, [unlockSpeech, isVoiceEnabled, retryVoice]);
 
-  const toggleWidgetMinimized = () => {
+  const toggleWidgetMinimized = useCallback(() => {
     sereneAudio.playClickSound();
     setIsWidgetMinimized((prev) => !prev);
-  };
+  }, []);
 
   return (
     <CinemaContext.Provider
@@ -464,6 +476,9 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
         spokenWordIndex,
         progressPercent,
         isSpeechSpeaking,
+        isAudioLoading,
+        audioError,
+        isTextFallbackActive,
         divineLightLevel,
         viewMode,
         isFloatingWidgetOpen,
@@ -477,6 +492,7 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
         prevScene,
         goToScene,
         toggleVoice,
+        retryVoice,
         setSpeechSpeed,
         setNarratorStyle,
         setDivineLightLevel,
@@ -484,6 +500,7 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
         setIsFloatingWidgetOpen,
         setIsWidgetMinimized,
         toggleWidgetMinimized,
+        unlockSpeech,
         notifyThemeSongStarted,
         notifyThemeSongPaused,
       }}

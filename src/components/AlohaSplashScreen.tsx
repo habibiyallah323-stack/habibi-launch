@@ -18,34 +18,63 @@ import {
 interface AlohaSplashScreenProps {
   isOpen: boolean;
   onClose: () => void;
+  onEnterExperience?: (options: { muted: boolean; fromUserGesture: boolean }) => void;
   autoDismiss?: boolean;
   onOpenLiveApp?: () => void;
   onOpenInquiry?: (category: string) => void;
 }
 
-const SPLASH_DURATION_MS = 6000;
+const SPLASH_DURATION_MS = 3000;
 const EASE_SETTLE: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
 export const AlohaSplashScreen: React.FC<AlohaSplashScreenProps> = ({
   isOpen,
   onClose,
+  onEnterExperience,
   autoDismiss = true,
 }) => {
   const [isFadingOut, setIsFadingOut] = useState<boolean>(false);
   const [isSoundMuted, setIsSoundMuted] = useState<boolean>(false);
+  const isFadingOutRef = React.useRef<boolean>(false);
+  const isSoundMutedRef = React.useRef<boolean>(false);
+  const onEnterRef = React.useRef(onEnterExperience);
+  const onCloseRef = React.useRef(onClose);
 
-  const handleFinish = () => {
-    if (isFadingOut) return;
-    if (!isSoundMuted) sereneAudio.playClickSound();
+  useEffect(() => {
+    isSoundMutedRef.current = isSoundMuted;
+  }, [isSoundMuted]);
+
+  useEffect(() => {
+    onEnterRef.current = onEnterExperience;
+    onCloseRef.current = onClose;
+  }, [onEnterExperience, onClose]);
+
+  const handleFinish = React.useCallback((fromUserGesture = true) => {
+    if (isFadingOutRef.current) return;
+    isFadingOutRef.current = true;
+    const muted = isSoundMutedRef.current;
+
+    if (fromUserGesture) {
+      if (!muted) sereneAudio.playClickSound();
+      onEnterRef.current?.({ muted, fromUserGesture: true });
+      isFadingOutRef.current = false;
+      setIsFadingOut(false);
+      onCloseRef.current();
+      return;
+    }
+
+    onEnterRef.current?.({ muted, fromUserGesture: false });
     setIsFadingOut(true);
     setTimeout(() => {
+      isFadingOutRef.current = false;
       setIsFadingOut(false);
-      onClose();
+      onCloseRef.current();
     }, 280);
-  };
+  }, []);
 
   useEffect(() => {
     if (!isOpen) {
+      isFadingOutRef.current = false;
       setIsFadingOut(false);
       return;
     }
@@ -54,7 +83,7 @@ export const AlohaSplashScreen: React.FC<AlohaSplashScreenProps> = ({
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' || e.key === 'Enter') {
-        handleFinish();
+        handleFinish(true);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -63,15 +92,15 @@ export const AlohaSplashScreen: React.FC<AlohaSplashScreenProps> = ({
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [isOpen]);
+  }, [isOpen, handleFinish]);
 
   useEffect(() => {
     if (!isOpen || !autoDismiss) return;
     const t = setTimeout(() => {
-      handleFinish();
+      handleFinish(false);
     }, SPLASH_DURATION_MS);
     return () => clearTimeout(t);
-  }, [isOpen, autoDismiss]);
+  }, [isOpen, autoDismiss, handleFinish]);
 
   const handleToggleSound = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -142,7 +171,7 @@ export const AlohaSplashScreen: React.FC<AlohaSplashScreenProps> = ({
 
           <button
             type="button"
-            onClick={handleFinish}
+            onClick={() => handleFinish(true)}
             className="min-h-[44px] px-4 rounded-xl bg-gradient-to-r from-[#dfb15b] to-[#d4af37] hover:from-[#fce09b] hover:to-[#dfb15b] text-[#061812] text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-md active:scale-95 whitespace-nowrap shrink-0"
           >
             <span>Skip</span>
@@ -240,7 +269,7 @@ export const AlohaSplashScreen: React.FC<AlohaSplashScreenProps> = ({
           >
             <button
               type="button"
-              onClick={handleFinish}
+              onClick={() => handleFinish(true)}
               className="min-h-[48px] px-6 rounded-xl bg-gradient-to-r from-[#dfb15b] to-[#d4af37] hover:from-[#fce09b] hover:to-[#dfb15b] text-[#061812] text-sm font-bold flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer active:scale-[0.98] whitespace-nowrap shrink-0"
             >
               <span>Enter Sanctuary</span>

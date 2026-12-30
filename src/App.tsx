@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { MotionConfig } from 'motion/react';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { CinemaProvider } from './context/CinemaContext';
+import { ThemeSongProvider, useThemeSong } from './context/ThemeSongContext';
 import { Navbar } from './components/Navbar';
 import { PromoShowcase } from './components/PromoShowcase';
 import { ThemeSongPlayer } from './components/ThemeSongPlayer';
@@ -73,6 +74,7 @@ interface AppContentProps {
 
 function AppContent({ isSplashOpen, setIsSplashOpen }: AppContentProps) {
   const { theme, isCelestialSparklesEnabled } = useTheme();
+  const { startThemeAndStory } = useThemeSong();
   const [activeSection, setActiveSection] = useState<SectionId>('overview');
   const [vipPass, setVipPass] = useState<VipPass | null>(null);
   const [isVipModalOpen, setIsVipModalOpen] = useState<boolean>(false);
@@ -326,6 +328,7 @@ function AppContent({ isSplashOpen, setIsSplashOpen }: AppContentProps) {
         <AlohaSplashScreen
           isOpen={isSplashOpen}
           onClose={() => setIsSplashOpen(false)}
+          onEnterExperience={startThemeAndStory}
           autoDismiss={splashAutoDismiss}
           onOpenInquiry={handleOpenInquiry}
           onOpenLiveApp={() => {
@@ -422,17 +425,38 @@ function AppContent({ isSplashOpen, setIsSplashOpen }: AppContentProps) {
   );
 }
 
+const SPLASH_SEEN_SESSION_KEY = 'muslim_habibi_splash_seen';
+
 export default function App() {
-  const [isSplashOpen, setIsSplashOpen] = useState<boolean>(true);
+  const [isSplashOpen, setIsSplashOpen] = useState<boolean>(() => {
+    try {
+      if (window.location.hash.toLowerCase().startsWith('#admin')) return false;
+      return sessionStorage.getItem(SPLASH_SEEN_SESSION_KEY) !== '1';
+    } catch {
+      return true;
+    }
+  });
+
+  useEffect(() => {
+    if (!isSplashOpen) {
+      try {
+        sessionStorage.setItem(SPLASH_SEEN_SESSION_KEY, '1');
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  }, [isSplashOpen]);
 
   return (
     <MotionConfig reducedMotion="user">
       <ThemeProvider>
         <CinemaProvider isSplashOpen={isSplashOpen}>
-          <AppContent
-            isSplashOpen={isSplashOpen}
-            setIsSplashOpen={setIsSplashOpen}
-          />
+          <ThemeSongProvider isSplashOpen={isSplashOpen}>
+            <AppContent
+              isSplashOpen={isSplashOpen}
+              setIsSplashOpen={setIsSplashOpen}
+            />
+          </ThemeSongProvider>
         </CinemaProvider>
       </ThemeProvider>
     </MotionConfig>

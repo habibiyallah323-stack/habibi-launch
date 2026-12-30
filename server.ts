@@ -5,17 +5,112 @@ import crypto from 'crypto';
 import fs from 'fs';
 import http from 'http';
 import path from 'path';
+import { GoogleGenAI } from '@google/genai';
+import { CINEMA_SCENES, type NarratorStyle } from './src/data/storyScenes.ts';
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
 const DATA_DIR = path.resolve(process.cwd(), '.data');
 const UPLOAD_DIR = path.resolve(DATA_DIR, 'releases');
+const STORY_AUDIO_DIR = path.resolve(DATA_DIR, 'story-audio');
 const AUTH_FILE = path.resolve(DATA_DIR, 'admin-auth.json');
 const RELEASES_FILE = path.resolve(DATA_DIR, 'releases-meta.json');
 const VISITS_FILE = path.resolve(DATA_DIR, 'visits-meta.json');
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+fs.mkdirSync(STORY_AUDIO_DIR, { recursive: true });
+
+// Audio TTS requires v1beta; single module-scope client reused across requests
+const audioAi =
+  process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 0
+    ? new GoogleGenAI({
+        apiKey: process.env.GEMINI_API_KEY.trim(),
+        apiVersion: 'v1beta',
+        httpOptions: {
+          headers: {
+            'User-Agent': 'aistudio-build',
+          },
+        },
+      })
+    : null;
+
+const STORY_VOICE_PROFILES: Record<NarratorStyle, { voice: string; style: string }> = {
+  storyteller: {
+    voice: 'Charon',
+    style: 'Warm, calm, cinematic storyteller with gentle pacing and quiet reverence',
+  },
+  'warm-guide': {
+    voice: 'Kore',
+    style: 'Gentle, welcoming spiritual guide speaking softly with warmth and clarity',
+  },
+  scholar: {
+    voice: 'Fenrir',
+    style: 'Composed, thoughtful, unhurried narrator with serene dignity',
+  },
+};
+
+const inFlightStoryAudio = new Map<string, Promise<Buffer>>();
+
+function safeInsideStoryAudioDir(targetPath: string): string | null {
+  const resolved = path.resolve(targetPath);
+  if (!resolved.startsWith(STORY_AUDIO_DIR + path.sep)) {
+    return null;
+  }
+  return resolved;
+}
+
+function isNarratorStyle(raw: unknown): raw is NarratorStyle {
+  return raw === 'storyteller' || raw === 'warm-guide' || raw === 'scholar';
+}
+
+async function generateStoryAudioWav(
+  sceneId: number,
+  text: string,
+  styleKey: NarratorStyle
+): Promise<Buffer> {
+  if (!audioAi) {
+    throw Object.assign(new Error('Studio narration is not configured on the server.'), {
+      statusCode: 503,
+    });
+  }
+
+  const profile = STORY_VOICE_PROFILES[styleKey];
+  const interaction = await audioAi.interactions.create({
+    model: 'gemini-3.8-flash-lite-tts',
+    input: [
+      {
+        type: 'text',
+        text,
+        annotations: [
+          {
+            type: 'speech_metadata',
+            style: profile.style,
+          },
+        ],
+      },
+    ],
+    response_format: { type: 'audio' },
+    generation_config: {
+      speech_config: [
+        {
+          language: 'en-US',
+          voice: profile.voice,
+        },
+      ],
+    },
+    store: false,
+  });
+
+  const audio = interaction.output_audio;
+  if (!audio?.data) {
+    throw Object.assign(new Error(`No audio data returned for scene ${sceneId}.`), {
+      statusCode: 502,
+    });
+  }
+
+  return Buffer.from(audio.data, 'base64');
+}
 
 const SESSION_SECRET =
   process.env.ADMIN_SESSION_SECRET && process.env.ADMIN_SESSION_SECRET.trim().length > 0
@@ -728,6 +823,104 @@ app.get('/api/admin/visits', requireAdmin, (_req: Request, res: Response) => {
     topReferrers,
     recentVisits: meta.recentVisits.slice(0, 25),
   });
+});
+
+// 13. Studio Story Narration Status
+app.get('/api/story/audio-status', (_req: Request, res: Response) => {
+  let cached: string[] = [];
+  try {
+    cached = fs
+      .readdirSync(STORY_AUDIO_DIR)
+      .filter((name) => name.endsWith('.wav'));
+  } catch {
+    cached = [];
+  }
+  res.json({
+    available: Boolean(audioAi),
+    cachedCount: cached.length,
+  });
+});
+
+// 14. Studio Story Narration Audio (Cached WAV served with HTTP range support)
+app.get('/api/story/audio/:sceneId', async (req: Request, res: Response) => {
+  const sceneId = Number(req.params.sceneId);
+  if (!Number.isInteger(sceneId) || sceneId < 1 || sceneId > CINEMA_SCENES.length) {
+    res.status(400).json({ error: 'Invalid chapter number.' });
+    return;
+  }
+
+  const scene = CINEMA_SCENES.find((s) => s.id === sceneId);
+  if (!scene) {
+    res.status(404).json({ error: 'Chapter not found.' });
+    return;
+  }
+
+  const rawStyle = typeof req.query.style === 'string' ? req.query.style.trim() : 'storyteller';
+  const styleKey: NarratorStyle = isNarratorStyle(rawStyle) ? rawStyle : 'storyteller';
+  const fileName = `scene-${scene.id}-${styleKey}.wav`;
+  const targetPath = safeInsideStoryAudioDir(path.join(STORY_AUDIO_DIR, fileName));
+
+  if (!targetPath) {
+    res.status(400).json({ error: 'Invalid audio cache path.' });
+    return;
+  }
+
+  // Serve immediately from disk cache when already generated
+  if (fs.existsSync(targetPath)) {
+    try {
+      const stat = fs.statSync(targetPath);
+      if (stat.size > 44) {
+        res.setHeader('Content-Type', 'audio/wav');
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        res.sendFile(targetPath);
+        return;
+      }
+    } catch {
+      // Regenerate below if cache read failed
+    }
+  }
+
+  if (!audioAi) {
+    res.status(503).json({
+      error: 'Studio narration requires a configured Gemini API key in Settings > Secrets.',
+    });
+    return;
+  }
+
+  const inflightKey = `${scene.id}:${styleKey}`;
+  try {
+    let pending = inFlightStoryAudio.get(inflightKey);
+    if (!pending) {
+      pending = generateStoryAudioWav(scene.id, scene.narration, styleKey).finally(() => {
+        inFlightStoryAudio.delete(inflightKey);
+      });
+      inFlightStoryAudio.set(inflightKey, pending);
+    }
+
+    const wavBuffer = await pending;
+    const tempPath = safeInsideStoryAudioDir(
+      path.join(STORY_AUDIO_DIR, `.${fileName}.${process.pid}.${Date.now()}.tmp`)
+    );
+    if (tempPath) {
+      fs.writeFileSync(tempPath, wavBuffer);
+      fs.renameSync(tempPath, targetPath);
+    }
+
+    res.setHeader('Content-Type', 'audio/wav');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.sendFile(targetPath);
+  } catch (err: unknown) {
+    const errObj = err as { status?: number; statusCode?: number; message?: string };
+    const status = errObj?.status || errObj?.statusCode || 502;
+    const message =
+      status === 429
+        ? 'Studio narration quota reached temporarily. Please try again shortly.'
+        : status === 401 || status === 403
+        ? 'Please check your Gemini API key in Settings > Secrets.'
+        : errObj?.message || 'Unable to generate studio narration right now.';
+    console.error(`[Story TTS Error] scene=${scene.id} style=${styleKey}`, message);
+    res.status(status >= 400 && status < 600 ? status : 502).json({ error: message });
+  }
 });
 
 async function startServer() {

@@ -22,22 +22,22 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
-    const handleScroll = () => setScrolled(window.scrollY > 20);
-    window.addEventListener('scroll', handleScroll);
+    const handleScroll = () => setScrolled(window.scrollY > 36);
+    window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
   return (
     <header
       id="main-navbar"
-      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-200 ${
+      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
         scrolled
-          ? 'bg-[#07130f]/95 backdrop-blur-xl border-b border-[#1c3a2e] py-2.5'
-          : 'bg-transparent border-b border-transparent py-3.5'
+          ? 'bg-[#03100b]/95 border-b border-[#dfb15b]/20 py-2.5 shadow-[0_12px_36px_rgba(0,0,0,0.45)]'
+          : 'bg-gradient-to-b from-[#03100b]/78 to-transparent border-b border-transparent py-4'
       }`}
     >
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 sm:gap-8">
-        {/* Zone 1: Clean Brand Mark */}
+        {/* Zone 1: Brand Wordmark */}
         <button
           type="button"
           onClick={() => {
@@ -54,12 +54,12 @@ export const Navbar: React.FC<NavbarProps> = ({
             decoding="async"
             referrerPolicy="no-referrer"
           />
-          <span className="font-display font-bold text-base sm:text-lg tracking-tight text-[#f5f8f6] group-hover:text-[#dfb15b] transition-colors whitespace-nowrap shrink-0">
+          <span className="font-display font-bold text-base sm:text-lg tracking-tight text-[#f8f4ea] group-hover:text-[#fce09b] transition-colors whitespace-nowrap shrink-0">
             Muslim Habibi
           </span>
         </button>
 
-        {/* Zone 2: Clean Single-Line Section Links */}
+        {/* Zone 2: Clean Single-Line Navigation */}
         <nav className="hidden md:flex items-center gap-8" aria-label="Main Navigation">
           {PROMO_SECTIONS.map((item) => {
             const isActive = activeSection === item.id;
@@ -74,7 +74,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 className={`text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer pb-0.5 border-b ${
                   isActive
                     ? 'text-[#fce09b] border-[#dfb15b]'
-                    : 'text-[#cbdcd3] border-transparent hover:text-[#ffffff]'
+                    : 'text-[#dfd9cc] border-transparent hover:text-[#f8f4ea] hover:border-[#dfb15b]/45'
                 }`}
               >
                 {item.label}
@@ -91,7 +91,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => sereneAudio.playClickSound()}
-            className="min-h-[40px] px-4 py-2 rounded-full text-xs font-semibold text-[#08120e] bg-[#dfb15b] hover:bg-[#fce09b] transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="min-h-[40px] px-4.5 py-2 rounded-full text-xs font-semibold text-[#04140e] bg-gradient-to-r from-[#fce09b] via-[#dfb15b] to-[#d4a64b] hover:brightness-110 transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-[0_6px_22px_rgba(223,177,91,0.28)]"
           >
             <span>Open App</span>
             <ExternalLink className="w-3.5 h-3.5" />
@@ -101,7 +101,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             id="mobile-nav-toggle-btn"
             type="button"
             onClick={onOpenSidebar}
-            className="md:hidden min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#f5f8f6] hover:text-[#dfb15b] hover:bg-[#0e2219]/80 transition-colors cursor-pointer"
+            className="md:hidden min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#f8f4ea] hover:text-[#fce09b] hover:bg-[#0a261c]/85 transition-colors cursor-pointer"
             aria-label="Open menu"
           >
             <Menu className="w-5 h-5" />
