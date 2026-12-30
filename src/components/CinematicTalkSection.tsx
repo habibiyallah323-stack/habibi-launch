@@ -7,17 +7,15 @@ import {
   SkipForward,
   Volume2,
   VolumeX,
-  ExternalLink,
-  MapPin,
 } from 'lucide-react';
 import { useCinema, NarratorStyle } from '../context/CinemaContext';
-import { ISLAMIC_LANDMARKS, LIVE_APP_URL } from '../navigation';
+import { ISLAMIC_LANDMARKS } from '../navigation';
 import { sereneAudio } from '../utils/audioPlayer';
 
 const VOICE_STYLES: Array<{ id: NarratorStyle; label: string }> = [
   { id: 'storyteller', label: 'Storyteller' },
   { id: 'warm-guide', label: 'Warm Guide' },
-  { id: 'scholar', label: 'Calm Scholar' },
+  { id: 'scholar', label: 'Calm' },
 ];
 
 export const CinematicTalkSection: React.FC = () => {
@@ -49,133 +47,93 @@ export const CinematicTalkSection: React.FC = () => {
   return (
     <section
       id="cinematic-talk"
-      className="py-14 sm:py-20 border-y border-[#234b39]/70 bg-[#091812]/55 backdrop-blur-xs"
+      className="py-16 sm:py-24"
     >
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-        {/* Section Heading */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div className="space-y-2 max-w-2xl">
-            <span className="text-xs font-mono uppercase tracking-[0.2em] text-[#dfb15b]">
-              Cinematic Spoken Tour
-            </span>
-            <h2 className="font-display font-bold text-2xl sm:text-4xl text-[#f5f8f6] tracking-tight">
-              Daily Islamic Faith, The Habibi Way
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+        {/* Clean Section Heading */}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 max-w-4xl">
+          <div className="space-y-2">
+            <h2
+              className="font-display font-bold text-2xl sm:text-4xl text-[#f5f8f6] tracking-tight"
+              style={{ textWrap: 'balance' }}
+            >
+              Hear the Story
             </h2>
-            <p className="text-sm sm:text-base text-[#dbe7e0] leading-relaxed">
-              Hear how everyday Salah timings, Quran reading, Hajj &amp; Umrah preparation, and our global Unity Chat Area work together in one peaceful experience.
+            <p className="text-sm sm:text-base text-[#cbdcd3] leading-relaxed">
+              The theme song lowers automatically so every chapter reads clearly.
             </p>
           </div>
-
-          <a
-            href={LIVE_APP_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0e231a]/90 hover:bg-[#173629] border border-[#2d5a47] text-xs font-semibold text-[#dfb15b] whitespace-nowrap shrink-0 self-start md:self-auto transition-colors"
-          >
-            <span>Open Live App</span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
         </div>
 
-        {/* Main Cinema Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-          {/* Active Spoken Stage with Ornamental Corners & Brighter Backdrop */}
-          <div className="lg:col-span-7 rounded-3xl overflow-hidden border border-[#2d5a47] bg-[#0d1f18] shadow-lg flex flex-col justify-between relative min-h-[390px] sm:min-h-[430px]">
-            {/* Ornamental Gold Filigree Corners */}
-            <div className="pointer-events-none absolute top-3 left-3 w-5 h-5 border-t border-l border-[#dfb15b]/50 rounded-tl-lg z-20" />
-            <div className="pointer-events-none absolute top-3 right-3 w-5 h-5 border-t border-r border-[#dfb15b]/50 rounded-tr-lg z-20" />
-
-            {/* Landmark Visual Backdrop */}
+        {/* Calm Split Stage: Widescreen Narration + Clean Typographic Chapters */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
+          {/* Active Narration Stage */}
+          <div className="lg:col-span-8 rounded-3xl overflow-hidden border border-[#244c3b] bg-[#0b1c15] relative min-h-[420px] sm:min-h-[460px] flex flex-col justify-between">
+            {/* Subtle Landmark Backdrop */}
             <div className="absolute inset-0">
               <AnimatePresence mode="wait">
                 <motion.img
                   key={landmark.id}
                   src={landmark.image}
                   alt={landmark.name}
-                  initial={{ opacity: 0.45, scale: 1.03 }}
-                  animate={{ opacity: 0.65, scale: 1 }}
-                  exit={{ opacity: 0.3 }}
-                  transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+                  initial={{ opacity: 0.35, scale: 1.02 }}
+                  animate={{ opacity: 0.42, scale: 1 }}
+                  exit={{ opacity: 0.25 }}
+                  transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
                   className="w-full h-full object-cover"
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                 />
               </AnimatePresence>
-              <div className={`absolute inset-0 bg-gradient-to-br ${currentScene.lightTone}`} />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#081510]/92 via-[#091812]/62 to-[#091812]/28" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#06130e]/95 via-[#071812]/80 to-[#081a13]/60" />
             </div>
 
-            {/* Stage Content */}
-            <div className="relative z-10 p-5 sm:p-8 flex-1 flex flex-col justify-between gap-5 sm:gap-6">
-              {/* Top Bar */}
+            <div className="relative z-10 p-6 sm:p-9 flex-1 flex flex-col justify-between gap-6">
+              {/* Quiet Top Row */}
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 text-xs font-mono text-[#85e3b3]">
-                  <span>
-                    Scene 0{currentSceneIndex + 1} / 0{scenes.length}
+                <div className="flex flex-wrap items-center gap-2 text-xs text-[#9cb5a8]">
+                  <span className="font-mono tabular-nums text-[#fce09b]">
+                    0{currentSceneIndex + 1} / 0{scenes.length}
                   </span>
-                  <span className="text-[#6a8779]">·</span>
-                  <span className="text-[#fce09b] uppercase tracking-wider">
-                    {currentScene.badge}
-                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-[#dce8e1]">{landmark.name}</span>
                 </div>
 
-                <div className="flex items-center gap-2 flex-wrap">
-                  <div className="flex items-center gap-1 p-1 rounded-xl bg-[#091310]/80 border border-[#244c3b]">
-                    {VOICE_STYLES.map((style) => (
-                      <button
-                        key={style.id}
-                        type="button"
-                        onClick={() => {
-                          sereneAudio.playClickSound();
-                          setNarratorStyle(style.id);
-                        }}
-                        className={`min-h-[36px] sm:min-h-[32px] px-2.5 py-1.5 rounded-lg text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                          narratorStyle === style.id
-                            ? 'bg-[#1b4332] text-[#fce09b]'
-                            : 'text-[#9cb5a8] hover:text-[#ffffff]'
-                        }`}
-                      >
-                        {style.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={toggleVoice}
-                    title={`Active voice: ${activeVoiceName}`}
-                    className={`min-h-[44px] px-3 py-1.5 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer backdrop-blur-md whitespace-nowrap shrink-0 ${
-                      isVoiceEnabled
-                        ? 'bg-[#1b4332]/85 border-[#34d399]/50 text-[#85e3b3]'
-                        : 'bg-[#091310]/75 border-[#2d5a47] text-[#cbdcd3]'
-                    }`}
-                  >
-                    {isVoiceEnabled ? (
-                      <Volume2 className="w-3.5 h-3.5" />
-                    ) : (
-                      <VolumeX className="w-3.5 h-3.5" />
-                    )}
-                    <span>{isVoiceEnabled ? (isSpeechSpeaking ? 'Narrating' : 'Story Voice') : 'Muted'}</span>
-                  </button>
+                {/* Subtle Voice Style Selector */}
+                <div className="flex items-center gap-3 text-xs">
+                  {VOICE_STYLES.map((style) => (
+                    <button
+                      key={style.id}
+                      type="button"
+                      onClick={() => {
+                        sereneAudio.playClickSound();
+                        setNarratorStyle(style.id);
+                      }}
+                      className={`pb-0.5 border-b transition-colors cursor-pointer whitespace-nowrap ${
+                        narratorStyle === style.id
+                          ? 'text-[#fce09b] border-[#dfb15b] font-medium'
+                          : 'text-[#9cb5a8] border-transparent hover:text-[#f5f8f6]'
+                      }`}
+                    >
+                      {style.label}
+                    </button>
+                  ))}
                 </div>
               </div>
 
-              {/* Center Narration & Titles */}
-              <div className="space-y-3 sm:space-y-4 my-auto py-2">
-                <div className="font-arabic text-xl sm:text-2xl text-[#fce09b] font-bold drop-shadow">
-                  {currentScene.arabicTitle}
-                </div>
-
-                <div>
-                  <h3 className="font-display font-bold text-xl sm:text-3xl text-[#ffffff] leading-tight drop-shadow">
+              {/* Narration Script */}
+              <div className="space-y-4 my-auto py-2">
+                <div className="space-y-1">
+                  <div className="font-arabic text-xl sm:text-2xl text-[#fce09b]">
+                    {currentScene.arabicTitle}
+                  </div>
+                  <h3 className="font-display font-bold text-2xl sm:text-3xl text-[#ffffff] leading-tight">
                     {currentScene.title}
                   </h3>
-                  <p className="text-xs sm:text-sm text-[#e1ece5] mt-1">
-                    {currentScene.subtitle}
-                  </p>
                 </div>
 
-                {/* Live Word-by-Word Highlighted Spoken Script */}
-                <p className="text-sm sm:text-lg leading-relaxed font-medium pt-1">
+                <p className="text-base sm:text-lg leading-[1.7] max-w-2xl">
                   {words.map((word, idx) => {
                     const isCurrent = idx === spokenWordIndex;
                     const isSpoken = idx < spokenWordIndex;
@@ -184,10 +142,10 @@ export const CinematicTalkSection: React.FC = () => {
                         key={`${currentScene.id}-${idx}`}
                         className={`transition-colors duration-150 ${
                           isCurrent
-                            ? 'text-[#fce09b] font-bold'
+                            ? 'text-[#fce09b] font-semibold'
                             : isSpoken
                             ? 'text-[#ffffff]'
-                            : 'text-[#d3e2d9]/90'
+                            : 'text-[#cbe0d5]/85'
                         }`}
                       >
                         {word}{' '}
@@ -197,151 +155,122 @@ export const CinematicTalkSection: React.FC = () => {
                 </p>
               </div>
 
-              {/* Bottom Progress & Playback Bar */}
-              <div className="space-y-3.5">
-                <div className="w-full h-1.5 rounded-full bg-[#1a3a2d] overflow-hidden">
+              {/* Progress & Minimal Playback Controls */}
+              <div className="space-y-4">
+                <div className="w-full h-1 rounded-full bg-[#1a382c] overflow-hidden">
                   <div
-                    className="h-full bg-gradient-to-r from-[#34d399] to-[#dfb15b] transition-all duration-100"
-                    style={{ width: `${Math.max(4, progressPercent)}%` }}
+                    className="h-full bg-[#dfb15b] transition-all duration-100"
+                    style={{ width: `${Math.max(2, progressPercent)}%` }}
                   />
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2.5">
-                  {/* Playback Buttons */}
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={prevScene}
-                      className="min-w-[44px] min-h-[44px] rounded-xl bg-[#0a1c14]/85 hover:bg-[#173327] border border-[#2d5a47] flex items-center justify-center text-[#f5f8f6] transition-colors cursor-pointer"
-                      aria-label="Previous Scene"
+                      className="min-w-[40px] min-h-[40px] rounded-full hover:bg-[#173629] flex items-center justify-center text-[#dce8e1] transition-colors cursor-pointer"
+                      aria-label="Previous Chapter"
                     >
                       <SkipBack className="w-4 h-4" />
                     </button>
+
                     <button
                       type="button"
                       onClick={togglePlay}
-                      className="px-4 min-h-[44px] rounded-xl bg-[#dfb15b] hover:bg-[#fce09b] text-[#08120e] font-semibold text-xs flex items-center gap-2 transition-colors cursor-pointer"
+                      className="px-5 min-h-[42px] rounded-full bg-[#dfb15b] hover:bg-[#fce09b] text-[#08120e] font-semibold text-xs flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                     >
                       {isPlaying ? (
                         <>
-                          <Pause className="w-4 h-4" />
-                          <span>Pause Talk</span>
+                          <Pause className="w-3.5 h-3.5" />
+                          <span>Pause Story</span>
                         </>
                       ) : (
                         <>
-                          <Play className="w-4 h-4" />
-                          <span>Play Talk</span>
+                          <Play className="w-3.5 h-3.5 ml-0.5" />
+                          <span>Play Story</span>
                         </>
                       )}
                     </button>
+
                     <button
                       type="button"
                       onClick={nextScene}
-                      className="min-w-[44px] min-h-[44px] rounded-xl bg-[#0a1c14]/85 hover:bg-[#173327] border border-[#2d5a47] flex items-center justify-center text-[#f5f8f6] transition-colors cursor-pointer"
-                      aria-label="Next Scene"
+                      className="min-w-[40px] min-h-[40px] rounded-full hover:bg-[#173629] flex items-center justify-center text-[#dce8e1] transition-colors cursor-pointer"
+                      aria-label="Next Chapter"
                     >
                       <SkipForward className="w-4 h-4" />
                     </button>
                   </div>
 
-                  {/* Speed Controls */}
-                  <div className="flex items-center gap-1 p-1 rounded-xl bg-[#0a1c14]/85 border border-[#244c3b]">
-                    {speeds.map((spd) => (
-                      <button
-                        key={spd}
-                        type="button"
-                        onClick={() => {
-                          sereneAudio.playClickSound();
-                          setSpeechSpeed(spd);
-                        }}
-                        className={`min-h-[36px] min-w-[40px] px-2 py-1 rounded-lg text-[11px] font-mono transition-colors cursor-pointer ${
-                          speechSpeed === spd
-                            ? 'bg-[#1b4332] text-[#dfb15b] font-semibold'
-                            : 'text-[#cbdcd3] hover:text-[#ffffff]'
-                        }`}
-                      >
-                        {spd}x
-                      </button>
-                    ))}
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sereneAudio.playClickSound();
+                        const nextIdx = (speeds.indexOf(speechSpeed) + 1) % speeds.length;
+                        setSpeechSpeed(speeds[nextIdx]);
+                      }}
+                      className="min-h-[36px] px-2.5 rounded-lg text-xs font-mono tabular-nums text-[#cbdcd3] hover:text-[#fce09b] hover:bg-[#143024] transition-colors cursor-pointer"
+                      title="Change narration speed"
+                    >
+                      {speechSpeed}x
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={toggleVoice}
+                      title={`Active voice: ${activeVoiceName}`}
+                      className="min-h-[36px] px-3 rounded-lg text-xs font-medium text-[#cbe0d5] hover:text-[#ffffff] hover:bg-[#143024] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      {isVoiceEnabled ? (
+                        <Volume2 className="w-3.5 h-3.5 text-[#85e3b3]" />
+                      ) : (
+                        <VolumeX className="w-3.5 h-3.5 text-[#e07a5f]" />
+                      )}
+                      <span>{isVoiceEnabled ? (isSpeechSpeaking ? 'Speaking' : 'Voice on') : 'Muted'}</span>
+                    </button>
                   </div>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Right Column: Brighter Background-Rich Chapter Playlist */}
-          <div className="lg:col-span-5 flex flex-col justify-between gap-3.5">
-            <div className="space-y-2.5 flex-1">
-              {scenes.map((scene, idx) => {
-                const isSelected = idx === currentSceneIndex;
-                const sceneBg = ISLAMIC_LANDMARKS[idx % ISLAMIC_LANDMARKS.length];
-                return (
-                  <button
-                    key={scene.id}
-                    type="button"
-                    onClick={() => goToScene(idx)}
-                    className={`relative w-full text-left p-3.5 sm:p-4 rounded-2xl border overflow-hidden transition-all cursor-pointer flex items-start gap-3 ${
-                      isSelected
-                        ? 'border-[#dfb15b]/80 shadow-md'
-                        : 'border-[#244c3b] hover:border-[#34d399]/50'
+          {/* Clean Hairline-Separated Chapter Index */}
+          <div className="lg:col-span-4 divide-y divide-[#1c3b2e] border-y border-[#1c3b2e]">
+            {scenes.map((scene, idx) => {
+              const isSelected = idx === currentSceneIndex;
+              return (
+                <button
+                  key={scene.id}
+                  type="button"
+                  onClick={() => goToScene(idx)}
+                  className={`w-full text-left py-4 px-2 flex items-start gap-3.5 transition-colors cursor-pointer group ${
+                    isSelected ? 'text-[#ffffff]' : 'text-[#9cb5a8] hover:text-[#e1ece5]'
+                  }`}
+                >
+                  <span
+                    className={`font-mono tabular-nums text-xs pt-1 shrink-0 ${
+                      isSelected ? 'text-[#fce09b] font-semibold' : 'text-[#6c8a7c]'
                     }`}
                   >
-                    <img
-                      src={sceneBg.image}
-                      alt=""
-                      aria-hidden="true"
-                      className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ${
-                        isSelected ? 'opacity-55' : 'opacity-40'
-                      }`}
-                      referrerPolicy="no-referrer"
-                    />
+                    0{idx + 1}
+                  </span>
+                  <div className="min-w-0 space-y-0.5">
                     <div
-                      className={`absolute inset-0 ${
+                      className={`font-display text-sm sm:text-[15px] leading-snug ${
                         isSelected
-                          ? 'bg-gradient-to-r from-[#0a1c14]/88 via-[#10291e]/72 to-[#0b1f16]/50'
-                          : 'bg-gradient-to-r from-[#091812]/88 via-[#0d2219]/75 to-[#0b1d15]/55'
-                      }`}
-                    />
-                    <span
-                      className={`relative z-10 font-mono text-xs font-bold pt-0.5 shrink-0 ${
-                        isSelected ? 'text-[#fce09b]' : 'text-[#85e3b3]'
+                          ? 'font-semibold text-[#fce09b]'
+                          : 'font-medium text-[#dbe7e0] group-hover:text-[#ffffff]'
                       }`}
                     >
-                      0{idx + 1}.
-                    </span>
-                    <div className="relative z-10 min-w-0 flex-1">
-                      <div
-                        className={`font-display font-semibold text-sm leading-snug ${
-                          isSelected ? 'text-[#ffffff]' : 'text-[#e8f0eb]'
-                        }`}
-                      >
-                        {scene.title}
-                      </div>
-                      <div className="text-xs text-[#cbdcd3] mt-0.5 line-clamp-1">
-                        {scene.subtitle}
-                      </div>
+                      {scene.title}
                     </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Landmark Note Card with Luminous Backdrop */}
-            <div className="relative overflow-hidden p-4 rounded-2xl bg-[#0e2219] border border-[#244c3b] flex items-start gap-3">
-              <img
-                src={landmark.image}
-                alt=""
-                aria-hidden="true"
-                className="absolute inset-0 w-full h-full object-cover opacity-45"
-                referrerPolicy="no-referrer"
-              />
-              <div className="absolute inset-0 bg-gradient-to-r from-[#091812]/88 via-[#0d2219]/72 to-[#0c1d16]/55" />
-              <MapPin className="relative z-10 w-4 h-4 text-[#fce09b] shrink-0 mt-0.5" />
-              <div className="relative z-10 min-w-0">
-                <div className="text-xs font-semibold text-[#ffffff]">{landmark.name}</div>
-                <div className="text-[11px] text-[#dbe7e0] mt-0.5">{landmark.location}</div>
-              </div>
-            </div>
+                    <div className="text-xs text-[#8fa89b] line-clamp-1">{scene.subtitle}</div>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>

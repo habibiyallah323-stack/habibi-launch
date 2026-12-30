@@ -176,14 +176,12 @@ export const MobileSidebar: React.FC<MobileSidebarProps> = ({
                 {/* Top Brand & Close Row */}
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className="w-11 h-11 rounded-2xl overflow-hidden border shrink-0 shadow-md"
-                      style={{ borderColor: `${theme.palette.secondary}70` }}
-                    >
+                    <div className="w-11 h-11 shrink-0 flex items-center justify-center">
                       <img
                         src={MUSLIM_HABIBI_APP_ICON}
                         alt="Muslim Habibi"
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-contain drop-shadow-md"
+                        decoding="async"
                         referrerPolicy="no-referrer"
                       />
                     </div>

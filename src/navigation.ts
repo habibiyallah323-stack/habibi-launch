@@ -1,6 +1,4 @@
 // Import images directly so Vite bundles and resolves them across all production hosts
-import muslimHabibiAppIconImg from './assets/images/muslim_habibi_icon_1788339589753.jpg';
-import muslimHabibiPosterImg from './assets/images/muslim_habibi_poster_1788339605685.jpg';
 import domeOfTheRockImg from './assets/images/dome_of_the_rock_hero_1788334169960.jpg';
 import kaabaTawafImg from './assets/images/kaaba_tawaf_crowd_hero_1788334180914.jpg';
 import kingAbdullahMosqueImg from './assets/images/king_abdullah_blue_mosque_hero_1788334194297.jpg';
@@ -9,16 +7,17 @@ import ancientCitadelImg from './assets/images/ancient_citadel_ruins_hero_178833
 import caveOfSleepersImg from './assets/images/cave_of_sleepers_hero_1788334236700.jpg';
 import moroccanZellijArchImg from './assets/images/moroccan_zellij_arch_hero_1788334249521.jpg';
 
-export const LIVE_APP_URL = 'https://dulcet-taffy-dd152b.netlify.app/#/home';
-export const PLAY_STORE_URL = 'https://play.google.com/store/search?q=Muslim+Habibi&c=apps';
+export const LIVE_APP_URL = 'https://habibiweb.netlify.app/';
+export const LIVE_APP_DISPLAY = 'habibiweb.netlify.app';
+export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.habibisanctuary.app';
 export const THEME_SONG_VIDEO_ID = 'Y5yybEnl7ro';
 export const THEME_SONG_YOUTUBE_URL = `https://youtu.be/${THEME_SONG_VIDEO_ID}`;
 
-// User-provided general background (served directly from /public/assets/aistudio/image_6282fe1f.png)
-export const GENERAL_MOSQUE_BG = '/assets/aistudio/image_6282fe1f.png';
+// Optimized copy of the user-provided Masjid an-Nabawi background (230KB vs 7.5MB PNG)
+export const GENERAL_MOSQUE_BG = '/assets/bg-nabawi-opt.jpg';
 
-export const MUSLIM_HABIBI_APP_ICON = muslimHabibiAppIconImg;
-export const MUSLIM_HABIBI_POSTER = muslimHabibiPosterImg;
+// Official Muslim Habibi app icon provided by user
+export const MUSLIM_HABIBI_APP_ICON = '/assets/aistudio/Emerald_Mosque_Crescent_Emblem__1__34ba3689.png';
 
 export type SectionId =
   | 'overview'
@@ -34,10 +33,10 @@ export interface PromoSectionLink {
 
 export const PROMO_SECTIONS: PromoSectionLink[] = [
   { id: 'overview', label: 'Overview' },
-  { id: 'cinematic-talk', label: 'Cinematic Talk' },
+  { id: 'cinematic-talk', label: 'Story' },
   { id: 'highlights', label: 'Highlights' },
-  { id: 'download-app', label: 'Download App' },
-  { id: 'live-preview', label: 'Live Preview' },
+  { id: 'download-app', label: 'Download' },
+  { id: 'live-preview', label: 'Preview' },
 ];
 
 export interface IslamicLandmark {

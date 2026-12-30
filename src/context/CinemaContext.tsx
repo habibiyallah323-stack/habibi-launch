@@ -162,6 +162,8 @@ interface CinemaContextType {
   viewMode: 'mobile' | 'tablet' | 'cinema';
   isFloatingWidgetOpen: boolean;
   isWidgetMinimized: boolean;
+  isThemeSongActive: boolean;
+  hasStoryStarted: boolean;
 
   play: () => void;
   pause: () => void;
@@ -177,6 +179,8 @@ interface CinemaContextType {
   setIsFloatingWidgetOpen: (open: boolean) => void;
   setIsWidgetMinimized: (minimized: boolean) => void;
   toggleWidgetMinimized: () => void;
+  notifyThemeSongStarted: () => void;
+  notifyThemeSongPaused: () => void;
 }
 
 const CinemaContext = createContext<CinemaContextType | undefined>(undefined);
@@ -190,7 +194,9 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
   children,
   isSplashOpen = false,
 }) => {
-  const [isPlaying, setIsPlaying] = useState<boolean>(true);
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [isThemeSongActive, setIsThemeSongActive] = useState<boolean>(false);
+  const [hasStoryStarted, setHasStoryStarted] = useState<boolean>(false);
   const [currentSceneIndex, setCurrentSceneIndex] = useState<number>(0);
   const [isVoiceEnabled, setIsVoiceEnabled] = useState<boolean>(true);
   const [speechSpeed, setSpeechSpeed] = useState<number>(0.92);
@@ -380,12 +386,28 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
   }, [currentSceneIndex, isPlaying, isVoiceEnabled, speechSpeed, narratorStyle, voicesVersion, isSplashOpen]);
 
   const play = () => {
+    setHasStoryStarted(true);
     setIsPlaying(true);
   };
 
   const pause = () => {
     stopCurrentNarration();
     setIsPlaying(false);
+  };
+
+  const notifyThemeSongStarted = () => {
+    setIsThemeSongActive(true);
+    setHasStoryStarted((started) => {
+      if (!started) {
+        setCurrentSceneIndex(0);
+      }
+      return true;
+    });
+    setIsPlaying(true);
+  };
+
+  const notifyThemeSongPaused = () => {
+    setIsThemeSongActive(false);
   };
 
   const togglePlay = () => {
@@ -400,18 +422,21 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
   const nextScene = () => {
     sereneAudio.playClickSound();
     stopCurrentNarration();
+    setHasStoryStarted(true);
     setCurrentSceneIndex((prev) => (prev + 1) % CINEMA_SCENES.length);
   };
 
   const prevScene = () => {
     sereneAudio.playClickSound();
     stopCurrentNarration();
+    setHasStoryStarted(true);
     setCurrentSceneIndex((prev) => (prev - 1 + CINEMA_SCENES.length) % CINEMA_SCENES.length);
   };
 
   const goToScene = (index: number) => {
     sereneAudio.playClickSound();
     stopCurrentNarration();
+    setHasStoryStarted(true);
     setCurrentSceneIndex(index % CINEMA_SCENES.length);
   };
 
@@ -443,6 +468,8 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
         viewMode,
         isFloatingWidgetOpen,
         isWidgetMinimized,
+        isThemeSongActive,
+        hasStoryStarted,
         play,
         pause,
         togglePlay,
@@ -457,6 +484,8 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
         setIsFloatingWidgetOpen,
         setIsWidgetMinimized,
         toggleWidgetMinimized,
+        notifyThemeSongStarted,
+        notifyThemeSongPaused,
       }}
     >
       {children}

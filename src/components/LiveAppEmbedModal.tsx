@@ -36,20 +36,21 @@ export const LiveAppEmbedModal: React.FC<LiveAppEmbedModalProps> = ({
         {/* Top Control Bar */}
         <div className="p-4 bg-[#0e1d17] border-b border-[#1b3b2d] flex flex-wrap items-center justify-between gap-3 flex-shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl overflow-hidden border border-[#dfb15b]/40 shadow-md flex-shrink-0">
+            <div className="w-10 h-10 flex-shrink-0 flex items-center justify-center">
               <img
                 src={MUSLIM_HABIBI_APP_ICON}
                 alt="Muslim Habibi App Icon"
-                className="w-full h-full object-cover"
+                className="w-full h-full object-contain"
+                decoding="async"
                 referrerPolicy="no-referrer"
               />
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-bold text-xs sm:text-sm text-[#f5f8f6]">
-                  Live Muslim Deen App Preview
+                  Live Muslim Habibi App Preview
                 </span>
-                <span className="text-[10px] text-[#34d399] font-mono px-2 py-0.5 rounded-full bg-[#183d2d] border border-[#34d399]/30">
+                <span className="text-[11px] text-[#34d399] font-mono">
                   Online
                 </span>
               </div>

@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { MapPin, Clock, Volume2, RefreshCw } from 'lucide-react';
-import { ISLAMIC_LANDMARKS } from '../navigation';
 import { sereneAudio } from '../utils/audioPlayer';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 
@@ -284,135 +283,114 @@ export const PrayerTimesWidget: React.FC = () => {
     return () => clearInterval(timer);
   }, [schedule]);
 
-  const bgImage = ISLAMIC_LANDMARKS[3]?.image || ISLAMIC_LANDMARKS[0].image;
-
   return (
-    <section id="prayer-times" className="py-8 sm:py-14">
+    <section id="prayer-times" className="py-10 sm:py-14">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="relative overflow-hidden rounded-3xl border border-[#2d5a47] bg-[#0e2219] p-4 sm:p-8 shadow-md">
-          {/* Luminous Mosque Backdrop */}
-          <img
-            src={bgImage}
-            alt=""
-            aria-hidden="true"
-            className="absolute inset-0 w-full h-full object-cover opacity-48"
-            referrerPolicy="no-referrer"
-          />
-          <div className="absolute inset-0 bg-gradient-to-br from-[#07140f]/86 via-[#0a1d15]/68 to-[#0b2118]/45" />
-
-          <div className="relative z-10 space-y-5 sm:space-y-6">
-            {/* Top Minimalist Summary Row */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-mono text-[#85e3b3]">
-                  <span className="inline-flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-[#dfb15b]" />
-                    <span>{schedule?.locationLabel || 'Locating...'}</span>
-                  </span>
-                  {schedule?.hijriDate && (
-                    <>
-                      <span className="text-[#6a8779]" aria-hidden="true">·</span>
-                      <span className="text-[#fce09b]">{schedule.hijriDate}</span>
-                    </>
-                  )}
-                  {(isUsingCache || !isOnline) && (
-                    <>
-                      <span className="text-[#6a8779]" aria-hidden="true">·</span>
-                      <span className="text-[#cbdcd3]">
-                        {!isOnline ? 'Offline cached' : 'Saved offline'}
-                      </span>
-                    </>
-                  )}
-                </div>
-
-                {isLoading && !schedule ? (
-                  <div className="text-lg font-display font-semibold text-[#f5f8f6] pt-1">
-                    Loading local prayer schedule...
-                  </div>
-                ) : nextPrayer ? (
-                  <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 pt-1">
-                    <h2 className="font-display font-bold text-xl sm:text-3xl text-[#ffffff]">
-                      Next Prayer: <span className="text-[#fce09b]">{nextPrayer.name}</span>{' '}
-                      <span className="font-arabic text-lg sm:text-2xl text-[#85e3b3] font-normal">
-                        {nextPrayer.arabic}
-                      </span>
-                    </h2>
-                    <span className="font-mono text-base sm:text-xl font-bold text-[#ffffff]">
-                      {nextPrayer.time12}
-                    </span>
-                  </div>
-                ) : null}
-              </div>
-
-              {/* Countdown + Action Controls */}
-              <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-                {nextPrayer && (
-                  <div className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#091812]/85 border border-[#dfb15b]/45 flex items-center gap-2 text-xs font-mono text-[#fce09b]">
-                    <Clock className="w-3.5 h-3.5 shrink-0" />
-                    <span>in {nextPrayer.countdown}</span>
-                  </div>
+        <div className="rounded-3xl bg-[#0b1f18]/80 backdrop-blur-md border border-[#224738] p-5 sm:p-8 space-y-6">
+          {/* Summary Row */}
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#9cb5a8]">
+                <span className="inline-flex items-center gap-1.5 text-[#cbe0d5]">
+                  <MapPin className="w-3.5 h-3.5 text-[#dfb15b]" />
+                  <span>{schedule?.locationLabel || 'Locating...'}</span>
+                </span>
+                {schedule?.hijriDate && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-[#fce09b]">{schedule.hijriDate}</span>
+                  </>
                 )}
-
-                <button
-                  type="button"
-                  onClick={() => sereneAudio.playPrayerChime()}
-                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#163628]/90 hover:bg-[#1e4a37] border border-[#34d399]/40 text-xs font-medium text-[#85e3b3] flex items-center gap-1.5 transition-colors cursor-pointer"
-                  title="Preview Adhan Chime"
-                >
-                  <Volume2 className="w-3.5 h-3.5" />
-                  <span>Chime</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={requestUserLocation}
-                  disabled={isLoading}
-                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#091812]/85 hover:bg-[#173327] border border-[#2d5a47] text-xs font-medium text-[#e1ece5] flex items-center gap-1.5 transition-colors cursor-pointer"
-                  title="Update Location"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-                  <span>Use GPS</span>
-                </button>
+                {(isUsingCache || !isOnline) && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span>{!isOnline ? 'Offline' : 'Saved'}</span>
+                  </>
+                )}
               </div>
+
+              {isLoading && !schedule ? (
+                <div className="text-lg font-display font-semibold text-[#f5f8f6]">
+                  Loading prayer times…
+                </div>
+              ) : nextPrayer ? (
+                <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                  <h2 className="font-display font-bold text-2xl sm:text-3xl text-[#ffffff]">
+                    Next: <span className="text-[#fce09b]">{nextPrayer.name}</span>
+                  </h2>
+                  <span className="font-arabic text-xl text-[#85e3b3]">
+                    {nextPrayer.arabic}
+                  </span>
+                  <span className="font-mono tabular-nums text-lg sm:text-xl font-semibold text-[#ffffff]">
+                    {nextPrayer.time12}
+                  </span>
+                </div>
+              ) : null}
             </div>
 
-            {/* Clean 5-Prayer Strip */}
-            {schedule && (
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 sm:gap-3">
-                {schedule.prayers.map((prayer) => {
-                  const isNext = nextPrayer?.name === prayer.name;
-                  return (
+            <div className="flex flex-wrap items-center gap-4 text-xs">
+              {nextPrayer && (
+                <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-[#fce09b]">
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>in {nextPrayer.countdown}</span>
+                </span>
+              )}
+
+              <button
+                type="button"
+                onClick={() => sereneAudio.playPrayerChime()}
+                className="min-h-[40px] px-3 rounded-lg text-[#cbe0d5] hover:text-[#fce09b] hover:bg-[#132d23] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                title="Preview Adhan Chime"
+              >
+                <Volume2 className="w-3.5 h-3.5 text-[#85e3b3]" />
+                <span>Chime</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={requestUserLocation}
+                disabled={isLoading}
+                className="min-h-[40px] px-3 rounded-lg text-[#cbe0d5] hover:text-[#ffffff] hover:bg-[#132d23] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                title="Update Location"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+                <span>GPS</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Hairline-Divided 5-Prayer Strip */}
+          {schedule && (
+            <div className="grid grid-cols-2 sm:grid-cols-5 border-t border-[#1e3d30] pt-5 gap-y-4 sm:gap-y-0 sm:divide-x sm:divide-[#1e3d30]">
+              {schedule.prayers.map((prayer) => {
+                const isNext = nextPrayer?.name === prayer.name;
+                return (
+                  <div
+                    key={prayer.name}
+                    className={`sm:px-4 first:sm:pl-0 last:sm:pr-0 space-y-1 ${
+                      isNext ? 'text-[#fce09b]' : 'text-[#e1ece5]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className={isNext ? 'font-semibold text-[#fce09b]' : 'text-[#9cb5a8]'}>
+                        {prayer.name}
+                      </span>
+                      <span className="font-arabic text-xs text-[#85e3b3]/85">
+                        {prayer.arabic}
+                      </span>
+                    </div>
                     <div
-                      key={prayer.name}
-                      className={`p-3 sm:p-3.5 rounded-2xl border transition-all flex flex-col justify-between gap-1 ${
-                        isNext
-                          ? 'bg-[#163829]/90 border-[#dfb15b]/75 shadow-sm'
-                          : 'bg-[#091812]/72 border-[#244c3b]'
+                      className={`font-mono tabular-nums text-base sm:text-lg font-semibold ${
+                        isNext ? 'text-[#ffffff]' : 'text-[#dce8e1]'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`text-xs font-semibold ${
-                            isNext ? 'text-[#fce09b]' : 'text-[#cbdcd3]'
-                          }`}
-                        >
-                          {prayer.name}
-                        </span>
-                        <span className="font-arabic text-xs text-[#85e3b3]">{prayer.arabic}</span>
-                      </div>
-                      <div
-                        className={`font-mono text-sm sm:text-base font-bold ${
-                          isNext ? 'text-[#ffffff]' : 'text-[#e1ece5]'
-                        }`}
-                      >
-                        {format12Hour(prayer.time24)}
-                      </div>
+                      {format12Hour(prayer.time24)}
                     </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </section>

@@ -1,26 +1,35 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
+import { MotionConfig } from 'motion/react';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { CinemaProvider } from './context/CinemaContext';
 import { Navbar } from './components/Navbar';
 import { PromoShowcase } from './components/PromoShowcase';
 import { ThemeSongPlayer } from './components/ThemeSongPlayer';
 import { Footer } from './components/Footer';
-import { VipRewardModal } from './components/VipRewardModal';
-import { LiveAppEmbedModal } from './components/LiveAppEmbedModal';
-import { InquiryModal } from './components/InquiryModal';
-import { ThemeSelectorModal } from './components/ThemeSelectorModal';
 import { MobileSidebar } from './components/MobileSidebar';
 import { AlohaSplashScreen } from './components/AlohaSplashScreen';
-import {
-  AdminDashboardPage,
-  AdminSession,
-  AdminPageId,
-} from './components/AdminDashboardPage';
+import type { AdminSession, AdminPageId } from './components/AdminDashboardPage';
 import { VipPass, AppReleasesMap } from './types';
 import { getSavedVipPass } from './utils/vipPass';
 import { SectionId, GENERAL_MOSQUE_BG } from './navigation';
 import { logSiteVisitToFirestore } from './lib/firebase';
 import { OfflineIndicator } from './components/OfflineIndicator';
+
+const AdminDashboardPage = lazy(() =>
+  import('./components/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage }))
+);
+const VipRewardModal = lazy(() =>
+  import('./components/VipRewardModal').then((m) => ({ default: m.VipRewardModal }))
+);
+const LiveAppEmbedModal = lazy(() =>
+  import('./components/LiveAppEmbedModal').then((m) => ({ default: m.LiveAppEmbedModal }))
+);
+const InquiryModal = lazy(() =>
+  import('./components/InquiryModal').then((m) => ({ default: m.InquiryModal }))
+);
+const ThemeSelectorModal = lazy(() =>
+  import('./components/ThemeSelectorModal').then((m) => ({ default: m.ThemeSelectorModal }))
+);
 
 const VISITOR_TAG_STORAGE_KEY = 'muslim_habibi_visitor_tag';
 const SESSION_VISIT_KEY = 'muslim_habibi_session_visit_logged';
@@ -107,7 +116,7 @@ function AppContent({ isSplashOpen, setIsSplashOpen }: AppContentProps) {
     refreshReleases();
   }, [refreshReleases]);
 
-  // Log real public site visit once per session to Express analytics & Firestore
+  // Log real public site visit once per session (deferred so first paint stays instant)
   useEffect(() => {
     if (isAdminView) return;
     try {
@@ -115,33 +124,37 @@ function AppContent({ isSplashOpen, setIsSplashOpen }: AppContentProps) {
       sessionStorage.setItem(SESSION_VISIT_KEY, '1');
     } catch {}
 
-    const device: 'mobile' | 'desktop' =
-      typeof window !== 'undefined' && window.innerWidth < 768 ? 'mobile' : 'desktop';
-    const referrer =
-      typeof document !== 'undefined' && document.referrer
-        ? document.referrer
-        : 'Direct';
-    const visitorId = getOrCreateVisitorTag();
-    const initialSection = window.location.hash.replace('#', '') || 'overview';
+    const timer = setTimeout(() => {
+      const device: 'mobile' | 'desktop' =
+        typeof window !== 'undefined' && window.innerWidth < 768 ? 'mobile' : 'desktop';
+      const referrer =
+        typeof document !== 'undefined' && document.referrer
+          ? document.referrer
+          : 'Direct';
+      const visitorId = getOrCreateVisitorTag();
+      const initialSection = window.location.hash.replace('#', '') || 'overview';
 
-    fetch('/api/visits/track', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        kind: 'visit',
+      fetch('/api/visits/track', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          kind: 'visit',
+          page: initialSection,
+          device,
+          referrer,
+          visitorId,
+        }),
+      }).catch(() => {});
+
+      logSiteVisitToFirestore({
         page: initialSection,
         device,
         referrer,
-        visitorId,
-      }),
-    }).catch(() => {});
+        visitorTag: visitorId,
+      }).catch(() => {});
+    }, 1500);
 
-    logSiteVisitToFirestore({
-      page: initialSection,
-      device,
-      referrer,
-      visitorTag: visitorId,
-    }).catch(() => {});
+    return () => clearTimeout(timer);
   }, [isAdminView]);
 
   const openAdminPage = useCallback(
@@ -243,23 +256,31 @@ function AppContent({ isSplashOpen, setIsSplashOpen }: AppContentProps) {
   // Full-Page Admin System
   if (isAdminView) {
     return (
-      <AdminDashboardPage
-        session={adminSession}
-        onSessionChange={setAdminSession}
-        appReleases={appReleases}
-        onReleasesChanged={refreshReleases}
-        initialPage={adminPage}
-        onNavigatePage={(page) => {
-          setAdminPage(page);
-          const nextHash = page === 'overview' ? '#admin' : `#admin/${page}`;
-          window.history.replaceState(
-            null,
-            '',
-            window.location.pathname + window.location.search + nextHash
-          );
-        }}
-        onExitAdmin={exitAdminPage}
-      />
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-[#06110d] text-[#f5f8f6] flex items-center justify-center text-sm font-medium">
+            Loading Owner Portal…
+          </div>
+        }
+      >
+        <AdminDashboardPage
+          session={adminSession}
+          onSessionChange={setAdminSession}
+          appReleases={appReleases}
+          onReleasesChanged={refreshReleases}
+          initialPage={adminPage}
+          onNavigatePage={(page) => {
+            setAdminPage(page);
+            const nextHash = page === 'overview' ? '#admin' : `#admin/${page}`;
+            window.history.replaceState(
+              null,
+              '',
+              window.location.pathname + window.location.search + nextHash
+            );
+          }}
+          onExitAdmin={exitAdminPage}
+        />
+      </Suspense>
     );
   }
 
@@ -278,6 +299,7 @@ function AppContent({ isSplashOpen, setIsSplashOpen }: AppContentProps) {
           alt=""
           aria-hidden="true"
           className="w-full h-full object-cover opacity-[0.38] scale-[1.03]"
+          decoding="async"
           referrerPolicy="no-referrer"
         />
         <div
@@ -361,32 +383,40 @@ function AppContent({ isSplashOpen, setIsSplashOpen }: AppContentProps) {
         <ThemeSongPlayer isSplashOpen={isSplashOpen} />
         <OfflineIndicator />
 
-        {/* Modals */}
-        <ThemeSelectorModal />
+        {/* Modals (lazy-loaded on demand) */}
+        <Suspense fallback={null}>
+          <ThemeSelectorModal />
 
-        <InquiryModal
-          isOpen={isInquiryModalOpen}
-          onClose={() => setIsInquiryModalOpen(false)}
-          initialCategory={inquiryCategory}
-          initialTab={inquiryTab}
-        />
+          {isInquiryModalOpen && (
+            <InquiryModal
+              isOpen={isInquiryModalOpen}
+              onClose={() => setIsInquiryModalOpen(false)}
+              initialCategory={inquiryCategory}
+              initialTab={inquiryTab}
+            />
+          )}
 
-        <VipRewardModal
-          isOpen={isVipModalOpen}
-          onClose={() => setIsVipModalOpen(false)}
-          vipPass={vipPass}
-          onPassGenerated={handlePassGenerated}
-          onOpenLiveAppModal={() => {
-            setIsVipModalOpen(false);
-            setIsLiveAppModalOpen(true);
-          }}
-        />
+          {isVipModalOpen && (
+            <VipRewardModal
+              isOpen={isVipModalOpen}
+              onClose={() => setIsVipModalOpen(false)}
+              vipPass={vipPass}
+              onPassGenerated={handlePassGenerated}
+              onOpenLiveAppModal={() => {
+                setIsVipModalOpen(false);
+                setIsLiveAppModalOpen(true);
+              }}
+            />
+          )}
 
-        <LiveAppEmbedModal
-          isOpen={isLiveAppModalOpen}
-          onClose={() => setIsLiveAppModalOpen(false)}
-          vipPass={vipPass}
-        />
+          {isLiveAppModalOpen && (
+            <LiveAppEmbedModal
+              isOpen={isLiveAppModalOpen}
+              onClose={() => setIsLiveAppModalOpen(false)}
+              vipPass={vipPass}
+            />
+          )}
+        </Suspense>
       </div>
     </div>
   );
@@ -396,13 +426,15 @@ export default function App() {
   const [isSplashOpen, setIsSplashOpen] = useState<boolean>(true);
 
   return (
-    <ThemeProvider>
-      <CinemaProvider isSplashOpen={isSplashOpen}>
-        <AppContent
-          isSplashOpen={isSplashOpen}
-          setIsSplashOpen={setIsSplashOpen}
-        />
-      </CinemaProvider>
-    </ThemeProvider>
+    <MotionConfig reducedMotion="user">
+      <ThemeProvider>
+        <CinemaProvider isSplashOpen={isSplashOpen}>
+          <AppContent
+            isSplashOpen={isSplashOpen}
+            setIsSplashOpen={setIsSplashOpen}
+          />
+        </CinemaProvider>
+      </ThemeProvider>
+    </MotionConfig>
   );
 }

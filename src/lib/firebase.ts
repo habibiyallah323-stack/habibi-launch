@@ -98,7 +98,7 @@ export interface AppFeatureWish {
   hasUpvoted?: boolean;
 }
 
-export const OFFICIAL_INQUIRIES_EMAIL = 'habibiyallah323@gmail.com';
+export const OFFICIAL_INQUIRIES_EMAIL = 'muslimhabibi06@gmail.com';
 
 // Store Feature Request / Launch Comment into Firestore
 export async function saveFeatureWishToFirestore(wish: {
@@ -348,7 +348,7 @@ export async function saveUserToFirestore(
       durationDays: 30,
       createdAt: serverTimestamp(),
       platform: 'web-and-android-apk',
-      appUrl: 'https://dulcet-taffy-dd152b.netlify.app/#/home'
+      appUrl: 'https://habibiweb.netlify.app/'
     }, { merge: true });
     return { success: true };
   } catch (error) {
@@ -402,7 +402,7 @@ export function subscribeToVipSubscribers(
             durationDays: typeof data.durationDays === 'number' ? data.durationDays : 30,
             createdAt: data.createdAt?.toDate?.() || new Date(),
             platform: data.platform || 'web-and-android-apk',
-            appUrl: data.appUrl || 'https://dulcet-taffy-dd152b.netlify.app/#/home',
+            appUrl: data.appUrl || 'https://habibiweb.netlify.app/',
           });
         });
         onUpdate(list);

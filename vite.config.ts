@@ -14,12 +14,12 @@ export default defineConfig(({ command }) => {
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: [
-          'icon.svg',
           'apple-touch-icon.png',
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
-          'assets/aistudio/image_6282fe1f.png',
+          'assets/bg-nabawi-opt.jpg',
+          'assets/aistudio/Emerald_Mosque_Crescent_Emblem__1__34ba3689.png',
         ],
         manifest: {
           id: '/',
@@ -54,9 +54,13 @@ export default defineConfig(({ command }) => {
           ],
         },
         workbox: {
-          maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: isBuild ? ['**/*.{js,css,html,ico,png,jpg,jpeg,svg,woff,woff2}'] : [],
-          globIgnores: ['**/images/**', '**/assets/images/**'],
+          globIgnores: [
+            '**/images/**',
+            '**/assets/images/**',
+            '**/assets/aistudio/image_6282fe1f.png',
+          ],
           navigateFallback: isBuild ? '/index.html' : undefined,
           navigateFallbackDenylist: isBuild ? [/^\/api\//] : undefined,
           runtimeCaching: [
@@ -127,6 +131,18 @@ export default defineConfig(({ command }) => {
         },
       }),
     ],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            react: ['react', 'react-dom'],
+            motion: ['motion'],
+            firebase: ['firebase/app', 'firebase/firestore', 'firebase/auth'],
+            icons: ['lucide-react'],
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

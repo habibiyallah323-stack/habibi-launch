@@ -380,7 +380,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           durationDays: 30,
           createdAt: new Date(localPass.issuedAt || Date.now()),
           platform: 'web-and-android-apk',
-          appUrl: 'https://dulcet-taffy-dd152b.netlify.app/#/home',
+          appUrl: 'https://habibiweb.netlify.app/',
         });
       }
     });
@@ -946,7 +946,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             <img
               src={MUSLIM_HABIBI_APP_ICON}
               alt="Muslim Habibi"
-              className="w-8 h-8 rounded-lg object-cover border border-[#dfb15b]/50 shrink-0"
+              className="w-9 h-9 object-contain shrink-0"
+              decoding="async"
               referrerPolicy="no-referrer"
             />
             <span className="font-display font-bold text-sm sm:text-base text-[#ffffff] truncate">
@@ -1140,7 +1141,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             <img
               src={MUSLIM_HABIBI_APP_ICON}
               alt="Muslim Habibi"
-              className="w-9 h-9 rounded-xl object-cover border border-[#dfb15b]/55 shrink-0"
+              className="w-10 h-10 object-contain shrink-0"
+              decoding="async"
               referrerPolicy="no-referrer"
             />
             <div className="min-w-0">
