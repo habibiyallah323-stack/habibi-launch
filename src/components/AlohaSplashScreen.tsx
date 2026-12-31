@@ -117,7 +117,12 @@ export const AlohaSplashScreen: React.FC<AlohaSplashScreenProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Muslim Habibi Welcome"
-      className={`fixed inset-0 z-[100] flex flex-col justify-between overflow-hidden bg-[#061812] text-[#f5f8f6] select-none transition-all duration-300 ${
+      onClick={(e) => {
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('a, button')) return;
+        handleFinish(true);
+      }}
+      className={`fixed inset-0 z-[100] flex flex-col justify-between overflow-hidden bg-[#061812] text-[#f5f8f6] select-none cursor-pointer transition-all duration-300 ${
         isFadingOut ? 'opacity-0 scale-[1.015] pointer-events-none' : 'opacity-100 scale-100'
       }`}
     >
@@ -298,6 +303,18 @@ export const AlohaSplashScreen: React.FC<AlohaSplashScreenProps> = ({
               <span>Google Play</span>
             </a>
           </motion.div>
+
+          <motion.p
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.45, delay: 0.65, ease: EASE_SETTLE }}
+            className="text-[11px] text-[#9ed8bb]/90 flex items-center justify-center gap-1.5"
+          >
+            <Volume2 className="w-3.5 h-3.5 text-[#dfb15b]" />
+            <span>
+              {isSoundMuted ? 'Sound muted · tap speaker to enable' : 'Tap anywhere to enter with sound'}
+            </span>
+          </motion.p>
         </div>
       </main>
 

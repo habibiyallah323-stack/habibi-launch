@@ -281,6 +281,7 @@ function AppContent({ isSplashOpen, setIsSplashOpen }: AppContentProps) {
             );
           }}
           onExitAdmin={exitAdminPage}
+          onAccountsReset={() => setVipPass(null)}
         />
       </Suspense>
     );

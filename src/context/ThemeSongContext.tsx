@@ -164,6 +164,9 @@ export const ThemeSongProvider: React.FC<ThemeSongProviderProps> = ({
   const gestureCheckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hasAutoStartedRef = useRef<boolean>(false);
   const userPausedRef = useRef<boolean>(false);
+  const isPlayingRef = useRef<boolean>(false);
+  const isReadyRef = useRef<boolean>(false);
+  const isStoryPlayingRef = useRef<boolean>(false);
 
   const isDuckingForStory =
     !isSplashOpen && isVoiceEnabled && (isStoryPlaying || isSpeechSpeaking);
@@ -188,6 +191,18 @@ export const ThemeSongProvider: React.FC<ThemeSongProviderProps> = ({
   useEffect(() => {
     effectiveVolumeRef.current = effectiveVolume;
   }, [effectiveVolume]);
+
+  useEffect(() => {
+    isPlayingRef.current = isPlaying;
+  }, [isPlaying]);
+
+  useEffect(() => {
+    isReadyRef.current = isReady;
+  }, [isReady]);
+
+  useEffect(() => {
+    isStoryPlayingRef.current = isStoryPlaying;
+  }, [isStoryPlaying]);
 
   useEffect(() => {
     notifyStartRef.current = notifyThemeSongStarted;
@@ -216,17 +231,20 @@ export const ThemeSongProvider: React.FC<ThemeSongProviderProps> = ({
     if (gestureCheckTimerRef.current) clearTimeout(gestureCheckTimerRef.current);
     gestureCheckTimerRef.current = setTimeout(() => {
       const player = playerRef.current;
-      if (!player) return;
+      if (!player) {
+        if (!userPausedRef.current) setNeedsUserGesture(true);
+        return;
+      }
       try {
         const state = player.getPlayerState?.();
-        if (state !== 1 && state !== 3) {
+        if (state !== 1 && state !== 3 && !userPausedRef.current) {
           setNeedsUserGesture(true);
           setIsPlaying(false);
         }
       } catch {
-        setNeedsUserGesture(true);
+        if (!userPausedRef.current) setNeedsUserGesture(true);
       }
-    }, 1800);
+    }, 1200);
   }, []);
 
   // Preload YouTube IFrame API immediately so the embedded player initializes quickly
@@ -312,7 +330,7 @@ export const ThemeSongProvider: React.FC<ThemeSongProviderProps> = ({
                 isMutedRef.current
               );
 
-              if (pendingStartRef.current && !isSplashOpenRef.current) {
+              if (pendingStartRef.current && !userPausedRef.current) {
                 pendingStartRef.current = false;
                 try {
                   event.target.playVideo();
@@ -404,7 +422,8 @@ export const ThemeSongProvider: React.FC<ThemeSongProviderProps> = ({
 
   // Flush any queued start request once splash finishes fading out and the player is ready
   useEffect(() => {
-    if (isSplashOpen || !isReady || !pendingStartRef.current || !playerRef.current) return;
+    if (!isReady || !pendingStartRef.current || !playerRef.current || userPausedRef.current) return;
+    if (isSplashOpen && !hasAutoStartedRef.current) return;
     pendingStartRef.current = false;
     applyVolumeToPlayer(playerRef.current, effectiveVolumeRef.current, isMutedRef.current);
     try {
@@ -424,9 +443,12 @@ export const ThemeSongProvider: React.FC<ThemeSongProviderProps> = ({
       }
       const nextMuted = typeof options?.muted === 'boolean' ? options.muted : isMutedRef.current;
 
-      setNeedsUserGesture(false);
+      if (options?.fromUserGesture) {
+        setNeedsUserGesture(false);
+      }
       const player = playerRef.current;
-      if (player && isReady) {
+      if (player && isReadyRef.current) {
+        pendingStartRef.current = false;
         applyVolumeToPlayer(player, effectiveVolumeRef.current, nextMuted);
         try {
           player.playVideo();
@@ -436,13 +458,16 @@ export const ThemeSongProvider: React.FC<ThemeSongProviderProps> = ({
         }
       } else {
         pendingStartRef.current = true;
+        if (!options?.fromUserGesture) {
+          scheduleAutoplayVerification();
+        }
       }
 
       if (options?.startStory) {
         playStory();
       }
     },
-    [isReady, applyVolumeToPlayer, scheduleAutoplayVerification, playStory]
+    [applyVolumeToPlayer, scheduleAutoplayVerification, playStory]
   );
 
   const pauseSong = useCallback(() => {
@@ -500,10 +525,15 @@ export const ThemeSongProvider: React.FC<ThemeSongProviderProps> = ({
     startThemeAndStory({ fromUserGesture: false });
   }, [isSplashOpen, startThemeAndStory]);
 
-  // If browser blocked unmuted autoplay on entry, start both seamlessly on the visitor's very first interaction anywhere
+  // Keep a reliable user-gesture unlock listener active until both Theme Song and Story are playing
+  // (uses click/touchend/keydown rather than pointerdown so iOS Safari and Chrome properly activate media)
   useEffect(() => {
     if (isSplashOpen || userPausedRef.current) return;
-    if (!needsUserGesture && !isStoryAutoplayBlocked) return;
+    const needsUnlock =
+      needsUserGesture ||
+      isStoryAutoplayBlocked ||
+      (!isPlaying && !isBuffering);
+    if (!needsUnlock) return;
     if (typeof window !== 'undefined' && window.location.hash.toLowerCase().startsWith('#admin')) {
       return;
     }
@@ -513,23 +543,29 @@ export const ThemeSongProvider: React.FC<ThemeSongProviderProps> = ({
       const target = e.target as HTMLElement | null;
       // Let explicit playback control buttons handle their own clicks without double-firing
       if (target?.closest?.('[data-audio-control="true"]')) return;
-      cleanup();
+      // Only unlock once if either audio channel still isn't playing
+      if (isPlayingRef.current && isStoryPlayingRef.current && !isStoryAutoplayBlocked) {
+        return;
+      }
       startThemeAndStory({ muted: isMutedRef.current, fromUserGesture: true });
-    };
-
-    const cleanup = () => {
-      window.removeEventListener('click', handleFirstInteraction, true);
-      window.removeEventListener('touchend', handleFirstInteraction, true);
-      window.removeEventListener('pointerdown', handleFirstInteraction, true);
-      window.removeEventListener('keydown', handleFirstInteraction, true);
     };
 
     window.addEventListener('click', handleFirstInteraction, true);
     window.addEventListener('touchend', handleFirstInteraction, true);
-    window.addEventListener('pointerdown', handleFirstInteraction, true);
     window.addEventListener('keydown', handleFirstInteraction, true);
-    return cleanup;
-  }, [isSplashOpen, needsUserGesture, isStoryAutoplayBlocked, startThemeAndStory]);
+    return () => {
+      window.removeEventListener('click', handleFirstInteraction, true);
+      window.removeEventListener('touchend', handleFirstInteraction, true);
+      window.removeEventListener('keydown', handleFirstInteraction, true);
+    };
+  }, [
+    isSplashOpen,
+    needsUserGesture,
+    isStoryAutoplayBlocked,
+    isPlaying,
+    isBuffering,
+    startThemeAndStory,
+  ]);
 
   const togglePlay = useCallback(() => {
     sereneAudio.playClickSound();
@@ -602,11 +638,11 @@ export const ThemeSongProvider: React.FC<ThemeSongProviderProps> = ({
         scrollToPlayer,
       }}
     >
-      {/* Invisible 200x200 viewport-resident audio host prevents modern browser iframe throttling */}
+      {/* Viewport-resident audio host kept at opacity 0.01 so browsers do not throttle YouTube playback */}
       <div
         ref={bgHostRef}
         aria-hidden="true"
-        className="fixed bottom-0 right-0 w-[200px] h-[200px] opacity-[0.001] pointer-events-none overflow-hidden -z-10"
+        className="fixed bottom-0 right-0 w-[200px] h-[200px] opacity-[0.01] pointer-events-none overflow-hidden z-0"
       />
       {children}
     </ThemeSongContext.Provider>

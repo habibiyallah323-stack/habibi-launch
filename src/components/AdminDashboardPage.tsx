@@ -30,6 +30,7 @@ import {
   TrendingUp,
   ArrowUpRight,
   Compass,
+  ExternalLink,
 } from 'lucide-react';
 import {
   AppReleasesMap,
@@ -43,6 +44,7 @@ import {
   SiteVisitRecord,
   subscribeToVipSubscribers,
   deleteVipSubscriberFromFirestore,
+  purgeAllFirestoreAccountsAndData,
   subscribeToInquiries,
   updateInquiryStatusInFirestore,
   deleteInquiryFromFirestore,
@@ -52,8 +54,10 @@ import {
   isOwnerAdmin,
   LIVE_SITE_URL,
   OWNER_ADMIN_EMAIL,
+  FIREBASE_AUTH_USERS_URL,
+  FIREBASE_FIRESTORE_URL,
 } from '../lib/firebase';
-import { getLocalVipRegistry } from '../utils/vipPass';
+import { getLocalVipRegistry, clearLocalVipCache } from '../utils/vipPass';
 import { MUSLIM_HABIBI_APP_ICON, GENERAL_MOSQUE_BG } from '../navigation';
 import { sereneAudio } from '../utils/audioPlayer';
 
@@ -72,6 +76,7 @@ interface AdminDashboardPageProps {
   initialPage?: AdminPageId;
   onNavigatePage?: (page: AdminPageId) => void;
   onExitAdmin: () => void;
+  onAccountsReset?: () => void;
 }
 
 const CHUNK_SIZE_BYTES = 2 * 1024 * 1024;
@@ -215,6 +220,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   initialPage = 'overview',
   onNavigatePage,
   onExitAdmin,
+  onAccountsReset,
 }) => {
   // Auth state
   const [statusLoading, setStatusLoading] = useState(false);
@@ -249,6 +255,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   >('all');
   const [isFirebaseOwner, setIsFirebaseOwner] = useState(false);
   const [firebaseOwnerErr, setFirebaseOwnerErr] = useState('');
+
+  // Full fresh-start reset state (owner admin only)
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [resetConfirmText, setResetConfirmText] = useState('');
+  const [isResettingAll, setIsResettingAll] = useState(false);
+  const [resetNotice, setResetNotice] = useState<{
+    type: 'success' | 'error';
+    message: string;
+    totalDeleted?: number;
+  } | null>(null);
 
   // APK & AAB Upload state
   const [apkVersion, setApkVersion] = useState('1.0.0');
@@ -394,6 +410,72 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           ? 'Google sign-in window was closed.'
           : 'Could not connect owner Google account right now.'
       );
+    }
+  };
+
+  const handleResetAllAccounts = async () => {
+    if (resetConfirmText.trim().toUpperCase() !== 'RESET' || isResettingAll) return;
+    setIsResettingAll(true);
+    setResetNotice(null);
+
+    try {
+      let totalDeleted = 0;
+      let failed: string[] = [];
+
+      if (isFirebaseOwner) {
+        const res = await purgeAllFirestoreAccountsAndData();
+        totalDeleted = res.totalDeleted;
+        failed = res.failedCollections;
+      }
+
+      clearLocalVipCache();
+      setFirestoreVips([]);
+      setInquiries([]);
+      setFirestoreVisits([]);
+      setServerVisits(null);
+      onAccountsReset?.();
+
+      if (session?.token) {
+        try {
+          await fetch('/api/admin/visits/reset', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${session.token}` },
+          });
+        } catch {}
+      }
+
+      setResetConfirmText('');
+      setShowResetConfirm(false);
+
+      if (!isFirebaseOwner) {
+        setResetNotice({
+          type: 'error',
+          message:
+            'Local cache and server visit counters were cleared. Sign in with the owner Google account above and run Reset again to wipe cloud Firestore records.',
+        });
+      } else if (failed.length > 0) {
+        setResetNotice({
+          type: 'error',
+          message: `Deleted ${totalDeleted} cloud records, but some collections could not be cleared (${failed.join(', ')}). Check your connection and try again.`,
+          totalDeleted,
+        });
+      } else {
+        setResetNotice({
+          type: 'success',
+          message: `Fresh reset complete. Removed ${totalDeleted} database record${totalDeleted === 1 ? '' : 's'} (VIP passes, code claims, inquiries, feature wishes, and visit logs) plus local caches.`,
+          totalDeleted,
+        });
+      }
+    } catch (err) {
+      setResetNotice({
+        type: 'error',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Could not complete the account reset right now.',
+      });
+    } finally {
+      setIsResettingAll(false);
     }
   };
 
@@ -2137,7 +2219,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             <td className="py-3 px-4 text-right whitespace-nowrap">
                               <button
                                 type="button"
-                                onClick={() => deleteVipSubscriberFromFirestore(rec.id)}
+                                onClick={() => deleteVipSubscriberFromFirestore(rec.id, rec.vipCode)}
                                 title="Delete VIP record"
                                 aria-label={`Delete VIP record for ${rec.email}`}
                                 className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-rose-300/75 hover:text-rose-200 hover:bg-rose-950/50 cursor-pointer transition-colors"
@@ -2152,6 +2234,115 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   </div>
                 </div>
               )}
+
+              {/* Fresh Start Reset Panel (Owner Admin Only) */}
+              <div className="p-5 rounded-2xl bg-[#180d10] border border-rose-500/35 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-bold text-rose-200 flex items-center gap-2">
+                      <Trash2 className="w-4 h-4 text-rose-400" />
+                      <span>Remove All Accounts &amp; Start Fresh</span>
+                    </h3>
+                    <p className="text-xs text-rose-100/80 leading-relaxed max-w-2xl">
+                      Permanently deletes all issued VIP passes (including old codes), code claim locks, archived subscribers, inquiries, feature wishes, and visit logs so new members start fresh with <span className="font-mono text-[#fce09b]">MH-VIP-XXXX-XXXX</span> codes.
+                    </p>
+                  </div>
+                  {!showResetConfirm && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResetNotice(null);
+                        setResetConfirmText('');
+                        setShowResetConfirm(true);
+                      }}
+                      className="min-h-[40px] px-4 py-2 rounded-xl bg-rose-600/25 hover:bg-rose-600/40 border border-rose-400/50 text-xs font-semibold text-rose-100 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                    >
+                      Reset All Accounts
+                    </button>
+                  )}
+                </div>
+
+                {resetNotice && (
+                  <div
+                    className={`p-3 rounded-xl border text-xs flex items-start gap-2 ${
+                      resetNotice.type === 'success'
+                        ? 'bg-[#123324] border-[#34d399]/50 text-[#6ee7b7]'
+                        : 'bg-rose-950/70 border-rose-500/45 text-rose-200'
+                    }`}
+                  >
+                    {resetNotice.type === 'success' ? (
+                      <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    )}
+                    <span>{resetNotice.message}</span>
+                  </div>
+                )}
+
+                {showResetConfirm && (
+                  <div className="p-4 rounded-xl bg-[#0d0608] border border-rose-500/40 space-y-3">
+                    {!isFirebaseOwner && (
+                      <div className="text-xs text-[#fce09b]">
+                        Connect with <span className="font-mono">{OWNER_ADMIN_EMAIL}</span> above first so Firestore cloud records are also wiped.
+                      </div>
+                    )}
+                    <label className="block text-xs text-rose-100">
+                      Type <span className="font-mono font-bold text-rose-300">RESET</span> to confirm removing all stored accounts and data:
+                    </label>
+                    <div className="flex flex-col sm:flex-row gap-2.5">
+                      <input
+                        type="text"
+                        value={resetConfirmText}
+                        onChange={(e) => setResetConfirmText(e.target.value)}
+                        placeholder="Type RESET"
+                        autoComplete="off"
+                        className="flex-1 min-h-[42px] px-3 py-2 rounded-xl bg-[#07130e] border border-rose-500/45 text-sm font-mono text-white focus:outline-none focus:border-rose-300"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleResetAllAccounts}
+                        disabled={resetConfirmText.trim().toUpperCase() !== 'RESET' || isResettingAll}
+                        className="min-h-[42px] px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-xs font-bold text-white cursor-pointer whitespace-nowrap"
+                      >
+                        {isResettingAll ? 'Deleting All Records...' : 'Confirm Full Reset'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowResetConfirm(false);
+                          setResetConfirmText('');
+                        }}
+                        disabled={isResettingAll}
+                        className="min-h-[42px] px-4 py-2 rounded-xl bg-[#0b1f18] border border-[#244c3c] text-xs font-semibold text-[#cde0d6] cursor-pointer whitespace-nowrap"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-4 pt-1 border-t border-rose-500/20 text-[11px] text-rose-100/75">
+                  <span>To also delete Google Sign-In Auth user profiles:</span>
+                  <a
+                    href={FIREBASE_AUTH_USERS_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[#fce09b] hover:underline font-medium"
+                  >
+                    <span>Firebase Auth Users</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                  <a
+                    href={FIREBASE_FIRESTORE_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[#6ee7b7] hover:underline font-medium"
+                  >
+                    <span>Firestore Database</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
+              </div>
             </div>
           )}
 

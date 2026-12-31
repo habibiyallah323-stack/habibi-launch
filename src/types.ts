@@ -118,7 +118,7 @@ export interface ForumTopic {
 }
 
 export interface VipPass {
-  code: string; // Unique per user, e.g. "MH-1M-7K9P-4X2M"
+  code: string; // Unique per user, e.g. "MH-VIP-7K9P-4X2M"
   userEmail: string;
   userName: string;
   issuedAt: string;

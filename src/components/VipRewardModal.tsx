@@ -14,11 +14,11 @@ import {
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { VipPass } from '../types';
-import { cacheVerifiedVipPass } from '../utils/vipPass';
+import { cacheVerifiedVipPass, clearLocalVipCache } from '../utils/vipPass';
 import {
   signInWithGooglePopup,
   claimUniqueMonthlyPass,
-  fetchMyVipPass,
+  fetchMyVipPassStatus,
   subscribeToAuthState,
 } from '../lib/firebase';
 import { sereneAudio } from '../utils/audioPlayer';
@@ -57,6 +57,18 @@ function formatGoogleAuthError(err: unknown): string {
   if (raw.includes('PERMISSION_DENIED') || raw.includes('Missing or insufficient permissions')) {
     return 'Database security check declined this request. Please ensure you signed in with a verified Google account.';
   }
+  if (raw.includes('operation-not-allowed')) {
+    return 'Google Sign-In is not enabled in Firebase Console → Authentication → Sign-in method.';
+  }
+  if (raw.includes('Quota exceeded')) {
+    return 'Daily database quota reached. Please try again after midnight Pacific.';
+  }
+  if (raw.includes('client is offline') || raw.includes('unavailable')) {
+    return 'Cannot reach the VIP database right now. Please check your internet connection and try again.';
+  }
+  if (raw.includes('not-found') || raw.includes('NOT_FOUND')) {
+    return 'Database instance could not be found. Verify your Firebase database configuration.';
+  }
   return 'Could not complete Google Sign-In right now. Please try again.';
 }
 
@@ -73,19 +85,27 @@ export const VipRewardModal: React.FC<VipRewardModalProps> = ({
   const [authError, setAuthError] = useState<string>('');
   const [statusNotice, setStatusNotice] = useState<string>('');
 
-  // Restore verified pass from Firestore if a Google user returns signed in
+  // Sync pass state with Firestore when a verified Google user opens the modal
   useEffect(() => {
     if (!isOpen) return;
     setAuthError('');
     setStatusNotice('');
 
     const unsubscribe = subscribeToAuthState(async (user) => {
-      if (!user || !user.emailVerified || vipPass) return;
-      const existing = await fetchMyVipPass(user.uid);
-      if (existing) {
-        cacheVerifiedVipPass(existing);
-        onPassGenerated(existing);
-        setStatusNotice('Welcome back — your locked 1-month code was restored from our database.');
+      if (!user || !user.emailVerified) return;
+      const result = await fetchMyVipPassStatus(user.uid);
+      if (result.failed) return;
+
+      if (result.found && result.pass) {
+        if (!vipPass || vipPass.code !== result.pass.code) {
+          cacheVerifiedVipPass(result.pass);
+          onPassGenerated(result.pass);
+          setStatusNotice('Welcome back — your locked 1-month code was restored from our database.');
+        }
+      } else if (vipPass) {
+        // Account pass was removed in Firestore (e.g. after owner reset)
+        clearLocalVipCache();
+        onPassGenerated(null);
       }
     });
 
@@ -188,7 +208,7 @@ export const VipRewardModal: React.FC<VipRewardModalProps> = ({
                 </h3>
                 <p className="text-xs text-[#cbdcd3] mt-1.5 leading-relaxed">
                   Verify your Google account to receive one exclusive{' '}
-                  <span className="text-[#dfb15b] font-mono font-bold">MH-1M-XXXX-XXXX</span>{' '}
+                  <span className="text-[#dfb15b] font-mono font-bold">MH-VIP-XXXX-XXXX</span>{' '}
                   code to use on <span className="text-[#85e3b3] font-semibold">{LIVE_APP_DISPLAY}</span>.
                 </p>
               </div>

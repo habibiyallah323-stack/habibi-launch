@@ -43,7 +43,7 @@ service cloud.firestore {
     }
 
     function isValidVipCode(val) {
-      return val is string && val.matches('^MH-1M-[A-Z0-9]{4}-[A-Z0-9]{4}$');
+      return val is string && val.matches('^MH-VIP-[A-Z0-9]{4}-[A-Z0-9]{4}$');
     }
 
     function isValidVipPassCreate(uid) {

@@ -17,6 +17,7 @@ import {
   THEME_SONG_TITLE,
   THEME_SONG_ARTIST,
 } from '../context/ThemeSongContext';
+import { useCinema } from '../context/CinemaContext';
 
 interface ThemeSongPlayerProps {
   isSplashOpen: boolean;
@@ -36,22 +37,40 @@ export const ThemeSongPlayer: React.FC<ThemeSongPlayerProps> = ({ isSplashOpen }
     toggleMute,
     setVolume,
     toggleAmbient,
+    startThemeAndStory,
   } = useThemeSong();
+  const { isAutoplayBlocked: isStoryAutoplayBlocked } = useCinema();
 
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
 
   if (isSplashOpen) return null;
 
+  const showStartPrompt = !isPlaying && !isBuffering && (needsUserGesture || isStoryAutoplayBlocked);
+
   const statusLabel = isPlaying
     ? 'Theme'
     : isBuffering
     ? 'Loading…'
-    : needsUserGesture
-    ? 'Tap to play'
+    : showStartPrompt
+    ? 'Play audio'
     : 'Paused';
 
   return (
     <div className="fixed bottom-3 right-3 sm:bottom-4 sm:right-4 z-40 flex flex-col items-end">
+      {showStartPrompt && !isExpanded && (
+        <button
+          type="button"
+          data-audio-control="true"
+          onClick={() => {
+            sereneAudio.playClickSound();
+            startThemeAndStory({ muted: false, fromUserGesture: true });
+          }}
+          className="mb-2 min-h-[40px] px-4 rounded-full bg-gradient-to-r from-[#fce09b] via-[#dfb15b] to-[#d4a44a] hover:brightness-110 text-[#051811] text-xs font-bold shadow-[0_10px_28px_rgba(223,177,91,0.38)] flex items-center gap-2 cursor-pointer transition-all active:scale-95 whitespace-nowrap"
+        >
+          <Play className="w-3.5 h-3.5 fill-current" />
+          <span>Play Story &amp; Music</span>
+        </button>
+      )}
       {isExpanded && (
         <div className="mb-2 w-[calc(100vw-24px)] max-w-[300px] rounded-2xl bg-[#0a1b14]/95 backdrop-blur-xl border border-[#dfb15b]/25 shadow-xl p-4 space-y-3.5 text-[#f5f8f6]">
           <div className="flex items-start justify-between gap-3">

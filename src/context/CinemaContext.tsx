@@ -745,25 +745,25 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
     (options?: { forceRestart?: boolean }) => {
       unlockSpeech();
       setAudioError(null);
+      const wasBlocked = isAutoplayBlocked;
       setIsAutoplayBlocked(false);
       setHasStoryStarted(true);
       hasStoryStartedRef.current = true;
       setIsPlaying(true);
 
-      const nextAttempt = options?.forceRestart || isTextFallbackRef.current
-        ? playbackAttempt + 1
-        : playbackAttempt;
+      const shouldRestart = Boolean(options?.forceRestart || isTextFallbackRef.current || wasBlocked);
+      const nextAttempt = shouldRestart ? playbackAttempt + 1 : playbackAttempt;
       if (nextAttempt !== playbackAttempt) {
         setPlaybackAttempt(nextAttempt);
       }
 
       const key = `${currentSceneIndexRef.current}:${narratorStyleRef.current}:${isVoiceEnabledRef.current}:${nextAttempt}`;
       launchScenePlayback(currentSceneIndexRef.current, narratorStyleRef.current, {
-        forceRestart: Boolean(options?.forceRestart || isTextFallbackRef.current),
+        forceRestart: shouldRestart,
         effectKey: key,
       });
     },
-    [unlockSpeech, playbackAttempt, launchScenePlayback]
+    [unlockSpeech, playbackAttempt, isAutoplayBlocked, launchScenePlayback]
   );
 
   const retryVoice = useCallback(() => {

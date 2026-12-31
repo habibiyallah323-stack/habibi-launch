@@ -23,7 +23,7 @@
         },
         "vipCode": {
           "type": "string",
-          "pattern": "^MH-1M-[A-Z0-9]{4}-[A-Z0-9]{4}$",
+          "pattern": "^MH-VIP-[A-Z0-9]{4}-[A-Z0-9]{4}$",
           "description": "Cryptographically unique 1-month access code."
         },
         "tier": {
@@ -83,7 +83,7 @@
         },
         "vipCode": {
           "type": "string",
-          "pattern": "^MH-1M-[A-Z0-9]{4}-[A-Z0-9]{4}$",
+          "pattern": "^MH-VIP-[A-Z0-9]{4}-[A-Z0-9]{4}$",
           "description": "Unique code matching the document ID."
         },
         "createdAt": {

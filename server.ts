@@ -872,6 +872,15 @@ app.get('/api/admin/visits', requireAdmin, (_req: Request, res: Response) => {
   });
 });
 
+app.post('/api/admin/visits/reset', requireAdmin, (_req: Request, res: Response) => {
+  try {
+    writeVisitsMeta(createEmptyVisitsMeta());
+    res.json({ reset: true });
+  } catch {
+    res.status(500).json({ error: 'Unable to reset server visit metrics.' });
+  }
+});
+
 // 13. Studio Story Narration Status
 app.get('/api/story/audio-status', (_req: Request, res: Response) => {
   let cached: string[] = [];

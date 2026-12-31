@@ -23,6 +23,7 @@ import {
   onSnapshot,
   updateDoc,
   deleteDoc,
+  writeBatch,
   Unsubscribe,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
@@ -48,7 +49,9 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 export const OFFICIAL_INQUIRIES_EMAIL = 'muslimhabibi06@gmail.com';
 export const OWNER_ADMIN_EMAIL = 'habibiyallah323@gmail.com';
 export const LIVE_SITE_URL = 'https://muslimhabibi.netlify.app/';
-export const VIP_CODE_REGEX = /^MH-1M-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+export const VIP_CODE_REGEX = /^MH-VIP-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+export const FIREBASE_AUTH_USERS_URL = `https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/users`;
+export const FIREBASE_FIRESTORE_URL = `https://console.firebase.google.com/project/${firebaseConfig.projectId}/firestore/databases/${firebaseConfig.firestoreDatabaseId || '(default)'}/data`;
 
 const SAFE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -69,7 +72,7 @@ function randomCodeBlock(length: number): string {
 }
 
 function buildCandidateVipCode(): string {
-  return `MH-1M-${randomCodeBlock(4)}-${randomCodeBlock(4)}`;
+  return `MH-VIP-${randomCodeBlock(4)}-${randomCodeBlock(4)}`;
 }
 
 export function isOwnerAdmin(user: User | null | undefined): boolean {
@@ -232,17 +235,30 @@ function mapDocToVipPass(data: Record<string, any>, fallbackEmail: string): VipP
 /**
  * Retrieve the signed-in Google user's existing locked VIP pass from Firestore.
  */
-export async function fetchMyVipPass(uid: string): Promise<VipPass | null> {
+export async function fetchMyVipPassStatus(uid: string): Promise<{
+  pass: VipPass | null;
+  found: boolean;
+  failed: boolean;
+}> {
   const path = `vip_passes/${uid}`;
   try {
     const snap = await getDoc(doc(db, 'vip_passes', uid));
-    if (!snap.exists()) return null;
+    if (!snap.exists()) return { pass: null, found: false, failed: false };
     const data = snap.data();
-    return mapDocToVipPass(data, auth.currentUser?.email || '');
+    return {
+      pass: mapDocToVipPass(data, auth.currentUser?.email || ''),
+      found: true,
+      failed: false,
+    };
   } catch (error) {
     logFirestoreDiagnostic(error, OperationType.GET, path);
-    return null;
+    return { pass: null, found: false, failed: true };
   }
+}
+
+export async function fetchMyVipPass(uid: string): Promise<VipPass | null> {
+  const result = await fetchMyVipPassStatus(uid);
+  return result.pass;
 }
 
 /**
@@ -623,19 +639,84 @@ export function subscribeToVipSubscribers(
   }
 }
 
-// Delete a VIP pass record from Firestore (owner admin only)
-export async function deleteVipSubscriberFromFirestore(subscriberId: string) {
+// Delete a VIP pass record (and its code claim lock) from Firestore (owner admin only)
+export async function deleteVipSubscriberFromFirestore(
+  subscriberId: string,
+  vipCode?: string
+) {
   if (!isOwnerAdmin(auth.currentUser)) {
     return { success: false, error: new Error('Owner authentication required.') };
   }
   try {
     const docRef = doc(db, 'vip_passes', subscriberId);
     await deleteDoc(docRef);
+    if (vipCode && vipCode.trim().length > 0) {
+      try {
+        await deleteDoc(doc(db, 'vip_code_claims', vipCode.trim()));
+      } catch (claimErr) {
+        logFirestoreDiagnostic(claimErr, OperationType.DELETE, `vip_code_claims/${vipCode.trim()}`);
+      }
+    }
     return { success: true };
   } catch (error) {
     logFirestoreDiagnostic(error, OperationType.DELETE, `vip_passes/${subscriberId}`);
     return { success: false, error };
   }
+}
+
+export const RESET_TARGET_COLLECTIONS = [
+  'vip_passes',
+  'vip_code_claims',
+  'vip_subscribers',
+  'inquiries',
+  'app_feature_wishes',
+  'site_visits',
+] as const;
+
+export interface FullResetResult {
+  totalDeleted: number;
+  counts: Record<string, number>;
+  failedCollections: string[];
+}
+
+/**
+ * Owner-admin only: delete all issued VIP passes, code claims (including legacy formats),
+ * archived subscribers, inquiries, feature wishes, and visit logs in batched chunks.
+ */
+export async function purgeAllFirestoreAccountsAndData(): Promise<FullResetResult> {
+  if (!isOwnerAdmin(auth.currentUser)) {
+    throw new Error(`Please sign in with ${OWNER_ADMIN_EMAIL} to reset database records.`);
+  }
+
+  const counts: Record<string, number> = {};
+  const failedCollections: string[] = [];
+  let totalDeleted = 0;
+
+  for (const colName of RESET_TARGET_COLLECTIONS) {
+    let deletedInCollection = 0;
+    try {
+      while (true) {
+        const snap = await getDocs(query(collection(db, colName), limit(400)));
+        if (snap.empty) break;
+
+        const batch = writeBatch(db);
+        snap.docs.forEach((docSnap) => {
+          batch.delete(docSnap.ref);
+        });
+        await batch.commit();
+        deletedInCollection += snap.docs.length;
+        totalDeleted += snap.docs.length;
+
+        if (snap.docs.length < 400) break;
+      }
+    } catch (error) {
+      logFirestoreDiagnostic(error, OperationType.DELETE, colName);
+      failedCollections.push(colName);
+    }
+    counts[colName] = deletedInCollection;
+  }
+
+  return { totalDeleted, counts, failedCollections };
 }
 
 export interface SiteVisitRecord {
