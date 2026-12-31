@@ -110,7 +110,7 @@ export const CinematicTalkSection: React.FC = () => {
 
   const landmark = ISLAMIC_LANDMARKS[currentSceneIndex % ISLAMIC_LANDMARKS.length];
   const words = currentScene.narration.split(/\s+/).filter(Boolean);
-  const speeds = [0.85, 0.92, 1.0, 1.15];
+  const speeds = [0.9, 1.0, 1.15, 1.3];
 
   const handlePlayStoryOrPause = () => {
     if (!isPlaying || isTextFallbackActive) {
@@ -184,7 +184,7 @@ export const CinematicTalkSection: React.FC = () => {
         style: narratorStyle,
         includeAmbientPad: soundtrackMode === 'ambient',
         customMusicFile: soundtrackMode === 'custom' ? customMusicFile : null,
-        musicVolume: 0.16,
+        musicVolume: 0.34,
         signal: controller.signal,
         onProgress: (p) => setExportProgress(p),
       });
@@ -592,7 +592,7 @@ export const CinematicTalkSection: React.FC = () => {
                         Use my own theme song file (MP3, WAV, M4A)
                       </div>
                       <div className="text-[11px] text-[#9cb5a8]">
-                        Mixed softly at 16% and lowered to 8% while the narrator speaks.
+                        Mixed richly at 34% and lowered to 16% while the narrator speaks.
                       </div>
                     </div>
                   </button>

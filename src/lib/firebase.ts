@@ -1,12 +1,21 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
-  getFirestore,
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut,
+  onAuthStateChanged,
+  User,
+} from 'firebase/auth';
+import {
+  initializeFirestore,
   collection,
   addDoc,
   doc,
-  setDoc,
+  getDoc,
   getDocs,
   getDocFromServer,
+  runTransaction,
   query,
   orderBy,
   limit,
@@ -17,11 +26,76 @@ import {
   Unsubscribe,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
+import { VipPass } from '../types';
 
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 
-// Use the explicit firestoreDatabaseId if provided
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId || '(default)');
+// Explicit database ID provisioned for Muslim Habibi.
+// experimentalAutoDetectLongPolling prevents WebChannel 10s hangs in restricted networks & iframes.
+export const db = initializeFirestore(
+  app,
+  {
+    experimentalAutoDetectLongPolling: true,
+    ignoreUndefinedProperties: true,
+  },
+  firebaseConfig.firestoreDatabaseId || '(default)'
+);
+export const auth = getAuth(app);
+
+export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+export const OFFICIAL_INQUIRIES_EMAIL = 'muslimhabibi06@gmail.com';
+export const OWNER_ADMIN_EMAIL = 'habibiyallah323@gmail.com';
+export const LIVE_SITE_URL = 'https://muslimhabibi.netlify.app/';
+export const VIP_CODE_REGEX = /^MH-1M-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+
+const SAFE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function randomCodeBlock(length: number): string {
+  const arr = new Uint32Array(length);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(arr);
+  } else {
+    for (let i = 0; i < length; i++) {
+      arr[i] = Math.floor(Math.random() * 100000);
+    }
+  }
+  let out = '';
+  for (let i = 0; i < length; i++) {
+    out += SAFE_CHARS[arr[i] % SAFE_CHARS.length];
+  }
+  return out;
+}
+
+function buildCandidateVipCode(): string {
+  return `MH-1M-${randomCodeBlock(4)}-${randomCodeBlock(4)}`;
+}
+
+export function isOwnerAdmin(user: User | null | undefined): boolean {
+  return Boolean(
+    user &&
+      user.emailVerified === true &&
+      typeof user.email === 'string' &&
+      user.email.toLowerCase() === OWNER_ADMIN_EMAIL
+  );
+}
+
+export function subscribeToAuthState(callback: (user: User | null) => void): Unsubscribe {
+  return onAuthStateChanged(auth, callback);
+}
+
+export async function signInWithGooglePopup(): Promise<User> {
+  const result = await signInWithPopup(auth, googleProvider);
+  if (!result.user.emailVerified) {
+    throw new Error('Your Google email address must be verified to continue.');
+  }
+  return result.user;
+}
+
+export async function signOutFirebase(): Promise<void> {
+  await signOut(auth);
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -34,8 +108,49 @@ export enum OperationType {
 
 interface FirestoreErrorInfo {
   error: string;
+  authInfo: {
+    userId: string | undefined;
+    email: string | null | undefined;
+    emailVerified: boolean | undefined;
+    isAnonymous: boolean | undefined;
+    tenantId: string | null | undefined;
+    providerInfo: Array<{
+      providerId: string;
+      displayName: string | null;
+      email: string | null;
+      photoUrl: string | null;
+    }>;
+  };
   operationType: OperationType;
   path: string | null;
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo:
+        auth.currentUser?.providerData.map((provider) => ({
+          providerId: provider.providerId,
+          displayName: provider.displayName,
+          email: provider.email,
+          photoUrl: provider.photoURL,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.error('Firestore Error:', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
 }
 
 export function logFirestoreDiagnostic(
@@ -45,6 +160,14 @@ export function logFirestoreDiagnostic(
 ): void {
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo: [],
+    },
     operationType,
     path,
   };
@@ -52,15 +175,166 @@ export function logFirestoreDiagnostic(
 }
 
 async function testFirestoreConnection(): Promise<void> {
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await getDocFromServer(doc(db, 'test', 'connection'));
+      return;
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      const isOffline = msg.includes('the client is offline') || msg.includes('unavailable');
+      if (isOffline && attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        continue;
+      }
+      if (isOffline) {
+        console.warn('Firestore is currently offline; retrying automatically when connectivity returns.');
+      }
+      return;
     }
   }
 }
 testFirestoreConnection();
+
+function formatPassDate(value: Date | string): string {
+  const dateObj = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(dateObj.getTime())) {
+    return new Date().toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    });
+  }
+  return dateObj.toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+function mapDocToVipPass(data: Record<string, any>, fallbackEmail: string): VipPass {
+  const createdDate: Date = data.createdAt?.toDate?.() || new Date();
+  const expiresDate: Date = data.expiresAtIso
+    ? new Date(data.expiresAtIso)
+    : new Date(createdDate.getTime() + 30 * 24 * 60 * 60 * 1000);
+
+  return {
+    code: String(data.vipCode || ''),
+    userName: String(data.name || fallbackEmail.split('@')[0] || 'Habibi Member'),
+    userEmail: String(data.email || fallbackEmail).toLowerCase(),
+    issuedAt: formatPassDate(createdDate),
+    expiresAt: formatPassDate(expiresDate),
+    durationLabel: '1 Month Free Access (30 Days)',
+    tier: '1-Month Free VIP',
+    status: 'Active',
+  };
+}
+
+/**
+ * Retrieve the signed-in Google user's existing locked VIP pass from Firestore.
+ */
+export async function fetchMyVipPass(uid: string): Promise<VipPass | null> {
+  const path = `vip_passes/${uid}`;
+  try {
+    const snap = await getDoc(doc(db, 'vip_passes', uid));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    return mapDocToVipPass(data, auth.currentUser?.email || '');
+  } catch (error) {
+    logFirestoreDiagnostic(error, OperationType.GET, path);
+    return null;
+  }
+}
+
+/**
+ * Atomically claim (or retrieve if already claimed) a unique 1-month VIP code
+ * for the signed-in verified Google user. Guaranteed one code per Google UID
+ * and zero duplicate codes across the entire database via Firestore transaction.
+ */
+export async function claimUniqueMonthlyPass(
+  user: User
+): Promise<{ pass: VipPass; alreadyExisted: boolean }> {
+  if (!user || !user.uid || !user.email || !user.emailVerified) {
+    throw new Error('Please sign in with a verified Google account to claim your code.');
+  }
+
+  const normalizedEmail = user.email.trim().toLowerCase().slice(0, 160);
+  const displayName = (
+    user.displayName?.trim() ||
+    normalizedEmail.split('@')[0] ||
+    'Habibi Member'
+  ).slice(0, 100);
+  const passRef = doc(db, 'vip_passes', user.uid);
+
+  try {
+    const outcome = await runTransaction(db, async (tx) => {
+      const existingSnap = await tx.get(passRef);
+      if (existingSnap.exists()) {
+        return {
+          alreadyExisted: true,
+          pass: mapDocToVipPass(existingSnap.data(), normalizedEmail),
+        };
+      }
+
+      // Reserve a cryptographically unique code with collision protection
+      let reservedCode = '';
+      for (let attempt = 0; attempt < 6; attempt++) {
+        const candidate = buildCandidateVipCode();
+        const claimRef = doc(db, 'vip_code_claims', candidate);
+        const claimSnap = await tx.get(claimRef);
+        if (!claimSnap.exists()) {
+          reservedCode = candidate;
+          break;
+        }
+      }
+
+      if (!reservedCode) {
+        throw new Error('Could not reserve a unique code right now. Please try again.');
+      }
+
+      const claimRef = doc(db, 'vip_code_claims', reservedCode);
+      const now = new Date();
+      const expiry = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+      const expiresAtIso = expiry.toISOString();
+
+      tx.set(passRef, {
+        uid: user.uid,
+        email: normalizedEmail,
+        name: displayName,
+        vipCode: reservedCode,
+        tier: '1-Month Free VIP',
+        durationDays: 30,
+        status: 'Active',
+        platform: 'web-and-android-apk',
+        appUrl: LIVE_SITE_URL,
+        expiresAtIso,
+        createdAt: serverTimestamp(),
+      });
+
+      tx.set(claimRef, {
+        uid: user.uid,
+        vipCode: reservedCode,
+        createdAt: serverTimestamp(),
+      });
+
+      const pass: VipPass = {
+        code: reservedCode,
+        userName: displayName,
+        userEmail: normalizedEmail,
+        issuedAt: formatPassDate(now),
+        expiresAt: formatPassDate(expiry),
+        durationLabel: '1 Month Free Access (30 Days)',
+        tier: '1-Month Free VIP',
+        status: 'Active',
+      };
+
+      return { alreadyExisted: false, pass };
+    });
+
+    return outcome;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `vip_passes/${user.uid}`);
+  }
+}
 
 export interface UserVipRecord {
   email: string;
@@ -98,8 +372,6 @@ export interface AppFeatureWish {
   hasUpvoted?: boolean;
 }
 
-export const OFFICIAL_INQUIRIES_EMAIL = 'muslimhabibi06@gmail.com';
-
 // Store Feature Request / Launch Comment into Firestore
 export async function saveFeatureWishToFirestore(wish: {
   title: string;
@@ -112,18 +384,18 @@ export async function saveFeatureWishToFirestore(wish: {
   try {
     const wishesCollection = collection(db, 'app_feature_wishes');
     const docRef = await addDoc(wishesCollection, {
-      title: wish.title.trim(),
-      comment: wish.comment.trim(),
-      authorName: wish.authorName.trim() || 'Community Believer',
-      authorEmail: wish.authorEmail?.toLowerCase().trim() || '',
-      category: wish.category || 'Spiritual & Quran',
+      title: wish.title.trim().slice(0, 120),
+      comment: wish.comment.trim().slice(0, 1200),
+      authorName: (wish.authorName.trim() || 'Community Believer').slice(0, 80),
+      authorEmail: (wish.authorEmail?.toLowerCase().trim() || '').slice(0, 160),
+      category: (wish.category || 'Spiritual & Quran').slice(0, 60),
       urgency: wish.urgency || 'Must-Have Day 1',
       upvotes: 1,
       createdAt: serverTimestamp(),
     });
     return { success: true, id: docRef.id };
   } catch (error) {
-    console.error('Error saving feature request to Firestore:', error);
+    logFirestoreDiagnostic(error, OperationType.CREATE, 'app_feature_wishes');
     return { success: false, error };
   }
 }
@@ -134,10 +406,10 @@ export async function fetchFeatureWishesFromFirestore(): Promise<AppFeatureWish[
     const q = query(collection(db, 'app_feature_wishes'), orderBy('createdAt', 'desc'), limit(50));
     const snapshot = await getDocs(q);
     const wishes: AppFeatureWish[] = [];
-    snapshot.forEach((doc) => {
-      const data = doc.data();
+    snapshot.forEach((docSnap) => {
+      const data = docSnap.data();
       wishes.push({
-        id: doc.id,
+        id: docSnap.id,
         title: data.title || '',
         comment: data.comment || '',
         authorName: data.authorName || 'Community Believer',
@@ -150,52 +422,12 @@ export async function fetchFeatureWishesFromFirestore(): Promise<AppFeatureWish[
     });
     return wishes;
   } catch (error) {
-    console.error('Error fetching feature requests from Firestore:', error);
+    logFirestoreDiagnostic(error, OperationType.LIST, 'app_feature_wishes');
     return [];
   }
 }
 
-// Default initial sample inquiries for preview/offline continuity
-const SEED_INQUIRIES: InquiryRecord[] = [
-  {
-    id: 'seed-inq-1',
-    name: 'Tariq Al-Mansoor',
-    email: 'tariq.almansoor@globalislamic.org',
-    recipientEmail: OFFICIAL_INQUIRIES_EMAIL,
-    category: 'ALOHA Partnership',
-    subject: 'Global Distribution & Islamic Sanctuary Expansion',
-    message: 'Salam Alaykum, we represent an Islamic cultural center in London. We would love to collaborate with ALOHA Group of Companies and Muslim Deen to integrate your daily prayer and audio sanctuary in our community screens.',
-    status: 'pending',
-    createdAt: new Date(Date.now() - 3600000 * 4),
-    source: 'web-app',
-  },
-  {
-    id: 'seed-inq-2',
-    name: 'Fatima Zahra',
-    email: 'fatima.crafts@halalsouq.com',
-    recipientEmail: OFFICIAL_INQUIRIES_EMAIL,
-    category: 'Halal Souq Listing',
-    subject: 'Handmade Olive Wood Tasbih & Palestinian Oud Listing',
-    message: 'Bismillah. I craft artisan tasbih beads and organic attar perfumes in Jordan. How can our workshop be featured as an approved Halal Souq artisan partner on the Muslim Deen platform?',
-    status: 'reviewed',
-    createdAt: new Date(Date.now() - 3600000 * 18),
-    source: 'web-app',
-  },
-  {
-    id: 'seed-inq-3',
-    name: 'Zayd Ibrahim',
-    email: 'zayd.ibrahim@ummahdev.io',
-    recipientEmail: OFFICIAL_INQUIRIES_EMAIL,
-    category: 'VIP Membership',
-    subject: 'Question on 1-Month Free Pass sync across Web & Play Store APK',
-    message: 'Assalamu Alaykum! I signed in and received my unique 1-month free access code (MH-1M-...). Will this code sync across both the web app and Google Play Android APK? JazakAllah Khair!',
-    status: 'replied',
-    createdAt: new Date(Date.now() - 3600000 * 48),
-    source: 'web-app',
-  },
-];
-
-// Store Inquiry record into Firestore
+// Store Inquiry record into Firestore (public write-only intake)
 export async function saveInquiryToFirestore(inquiry: {
   name: string;
   email: string;
@@ -205,33 +437,39 @@ export async function saveInquiryToFirestore(inquiry: {
   source?: string;
 }) {
   try {
+    const cleanEmail = inquiry.email.toLowerCase().trim().slice(0, 160);
+    const cleanMessage = inquiry.message.trim().slice(0, 3000);
+    if (!cleanEmail || !cleanMessage) {
+      return { success: false, error: new Error('Email and message are required.') };
+    }
+
     const inquiriesCollection = collection(db, 'inquiries');
     const docRef = await addDoc(inquiriesCollection, {
-      name: inquiry.name.trim() || 'Anonymous Seeker',
-      email: inquiry.email.toLowerCase().trim(),
+      name: (inquiry.name.trim() || 'Anonymous Seeker').slice(0, 100),
+      email: cleanEmail,
       recipientEmail: OFFICIAL_INQUIRIES_EMAIL,
-      category: inquiry.category || 'General Inquiry',
-      subject: inquiry.subject?.trim() || 'Muslim Deen Inquiry',
-      message: inquiry.message.trim(),
-      source: inquiry.source || 'web-app',
+      category: (inquiry.category || 'General Inquiry').slice(0, 60),
+      subject: (inquiry.subject?.trim() || 'Muslim Habibi Inquiry').slice(0, 160),
+      message: cleanMessage,
+      source: (inquiry.source || 'web-app').slice(0, 40),
       createdAt: serverTimestamp(),
       status: 'pending',
     });
     return { success: true, id: docRef.id };
   } catch (error) {
-    console.error('Error saving inquiry to Firestore:', error);
+    logFirestoreDiagnostic(error, OperationType.CREATE, 'inquiries');
     return { success: false, error };
   }
 }
 
-// Fetch all inquiries from Firestore
+// Fetch all inquiries from Firestore (verified owner admin only)
 export async function fetchInquiriesFromFirestore(): Promise<InquiryRecord[]> {
+  if (!isOwnerAdmin(auth.currentUser)) {
+    return [];
+  }
   try {
     const q = query(collection(db, 'inquiries'), orderBy('createdAt', 'desc'), limit(60));
     const snapshot = await getDocs(q);
-    if (snapshot.empty) {
-      return SEED_INQUIRIES;
-    }
     const list: InquiryRecord[] = [];
     snapshot.forEach((docSnap) => {
       const data = docSnap.data();
@@ -241,7 +479,7 @@ export async function fetchInquiriesFromFirestore(): Promise<InquiryRecord[]> {
         email: data.email || '',
         recipientEmail: data.recipientEmail || OFFICIAL_INQUIRIES_EMAIL,
         category: data.category || 'General Inquiry',
-        subject: data.subject || 'Muslim Deen Inquiry',
+        subject: data.subject || 'Muslim Habibi Inquiry',
         message: data.message || '',
         status: data.status || 'pending',
         source: data.source || 'web-app',
@@ -250,24 +488,24 @@ export async function fetchInquiriesFromFirestore(): Promise<InquiryRecord[]> {
     });
     return list;
   } catch (error) {
-    console.error('Error fetching inquiries from Firestore:', error);
-    return SEED_INQUIRIES;
+    logFirestoreDiagnostic(error, OperationType.LIST, 'inquiries');
+    return [];
   }
 }
 
-// Real-time Firestore subscription to received inquiries
+// Real-time Firestore subscription to received inquiries (verified owner admin only)
 export function subscribeToInquiries(
   onUpdate: (inquiries: InquiryRecord[]) => void
 ): Unsubscribe {
+  if (!isOwnerAdmin(auth.currentUser)) {
+    onUpdate([]);
+    return () => {};
+  }
   try {
     const q = query(collection(db, 'inquiries'), orderBy('createdAt', 'desc'), limit(60));
     return onSnapshot(
       q,
       (snapshot) => {
-        if (snapshot.empty) {
-          onUpdate(SEED_INQUIRIES);
-          return;
-        }
         const list: InquiryRecord[] = [];
         snapshot.forEach((docSnap) => {
           const data = docSnap.data();
@@ -277,7 +515,7 @@ export function subscribeToInquiries(
             email: data.email || '',
             recipientEmail: data.recipientEmail || OFFICIAL_INQUIRIES_EMAIL,
             category: data.category || 'General Inquiry',
-            subject: data.subject || 'Muslim Deen Inquiry',
+            subject: data.subject || 'Muslim Habibi Inquiry',
             message: data.message || '',
             status: data.status || 'pending',
             source: data.source || 'web-app',
@@ -287,85 +525,47 @@ export function subscribeToInquiries(
         onUpdate(list);
       },
       (error) => {
-        console.error('Firestore inquiries listener error:', error);
-        onUpdate(SEED_INQUIRIES);
+        logFirestoreDiagnostic(error, OperationType.LIST, 'inquiries');
+        onUpdate([]);
       }
     );
   } catch (error) {
-    console.error('Error creating inquiries listener:', error);
-    onUpdate(SEED_INQUIRIES);
+    logFirestoreDiagnostic(error, OperationType.LIST, 'inquiries');
+    onUpdate([]);
     return () => {};
   }
 }
 
-// Update Inquiry status in Firestore
+// Update Inquiry status in Firestore (owner admin only)
 export async function updateInquiryStatusInFirestore(
   inquiryId: string,
   status: 'pending' | 'reviewed' | 'replied' | 'archived'
 ) {
+  if (!isOwnerAdmin(auth.currentUser)) {
+    return { success: false, error: new Error('Owner authentication required.') };
+  }
   try {
-    if (inquiryId.startsWith('seed-inq-')) {
-      return { success: true };
-    }
     const docRef = doc(db, 'inquiries', inquiryId);
     await updateDoc(docRef, { status });
     return { success: true };
   } catch (error) {
-    console.error('Error updating inquiry status in Firestore:', error);
+    logFirestoreDiagnostic(error, OperationType.UPDATE, `inquiries/${inquiryId}`);
     return { success: false, error };
   }
 }
 
-// Delete Inquiry from Firestore
+// Delete Inquiry from Firestore (owner admin only)
 export async function deleteInquiryFromFirestore(inquiryId: string) {
+  if (!isOwnerAdmin(auth.currentUser)) {
+    return { success: false, error: new Error('Owner authentication required.') };
+  }
   try {
-    if (inquiryId.startsWith('seed-inq-')) {
-      return { success: true };
-    }
     const docRef = doc(db, 'inquiries', inquiryId);
     await deleteDoc(docRef);
     return { success: true };
   } catch (error) {
-    console.error('Error deleting inquiry from Firestore:', error);
+    logFirestoreDiagnostic(error, OperationType.DELETE, `inquiries/${inquiryId}`);
     return { success: false, error };
-  }
-}
-
-// Store VIP user record into Firestore
-export async function saveUserToFirestore(
-  email: string,
-  name: string,
-  vipCode: string,
-  tier: string = '1-Month Free VIP'
-) {
-  try {
-    const userDocRef = doc(db, 'vip_subscribers', email.toLowerCase().trim());
-    await setDoc(userDocRef, {
-      email: email.toLowerCase().trim(),
-      name: name || 'Believer',
-      vipCode,
-      tier,
-      durationDays: 30,
-      createdAt: serverTimestamp(),
-      platform: 'web-and-android-apk',
-      appUrl: 'https://habibiweb.netlify.app/'
-    }, { merge: true });
-    return { success: true };
-  } catch (error) {
-    console.error('Error saving user to Firestore:', error);
-    // Return gracefully so UI keeps working offline/online
-    return { success: false, error };
-  }
-}
-
-// Retrieve recent subscribers count or data
-export async function getRecentSubscribersCount(): Promise<number> {
-  try {
-    const q = query(collection(db, 'vip_subscribers'), limit(100));
-    const snapshot = await getDocs(q);
-    return snapshot.size || 24;
-  } catch (error) {
-    return 24;
   }
 }
 
@@ -381,12 +581,16 @@ export interface VipSubscriberRecord {
   appUrl: string;
 }
 
-// Real-time subscription to VIP code recipients for Admin overview
+// Real-time subscription to verified VIP passes for Owner Admin overview
 export function subscribeToVipSubscribers(
   onUpdate: (subscribers: VipSubscriberRecord[]) => void
 ): Unsubscribe {
+  if (!isOwnerAdmin(auth.currentUser)) {
+    onUpdate([]);
+    return () => {};
+  }
   try {
-    const q = query(collection(db, 'vip_subscribers'), orderBy('createdAt', 'desc'), limit(250));
+    const q = query(collection(db, 'vip_passes'), orderBy('createdAt', 'desc'), limit(250));
     return onSnapshot(
       q,
       (snapshot) => {
@@ -402,31 +606,34 @@ export function subscribeToVipSubscribers(
             durationDays: typeof data.durationDays === 'number' ? data.durationDays : 30,
             createdAt: data.createdAt?.toDate?.() || new Date(),
             platform: data.platform || 'web-and-android-apk',
-            appUrl: data.appUrl || 'https://habibiweb.netlify.app/',
+            appUrl: data.appUrl || LIVE_SITE_URL,
           });
         });
         onUpdate(list);
       },
       (error) => {
-        console.error('Firestore vip_subscribers listener error:', error);
+        logFirestoreDiagnostic(error, OperationType.LIST, 'vip_passes');
         onUpdate([]);
       }
     );
   } catch (error) {
-    console.error('Error creating vip_subscribers listener:', error);
+    logFirestoreDiagnostic(error, OperationType.LIST, 'vip_passes');
     onUpdate([]);
     return () => {};
   }
 }
 
-// Delete a VIP subscriber record from Firestore
+// Delete a VIP pass record from Firestore (owner admin only)
 export async function deleteVipSubscriberFromFirestore(subscriberId: string) {
+  if (!isOwnerAdmin(auth.currentUser)) {
+    return { success: false, error: new Error('Owner authentication required.') };
+  }
   try {
-    const docRef = doc(db, 'vip_subscribers', subscriberId);
+    const docRef = doc(db, 'vip_passes', subscriberId);
     await deleteDoc(docRef);
     return { success: true };
   } catch (error) {
-    logFirestoreDiagnostic(error, OperationType.DELETE, `vip_subscribers/${subscriberId}`);
+    logFirestoreDiagnostic(error, OperationType.DELETE, `vip_passes/${subscriberId}`);
     return { success: false, error };
   }
 }
@@ -449,10 +656,10 @@ export async function logSiteVisitToFirestore(visit: {
 }) {
   try {
     await addDoc(collection(db, 'site_visits'), {
-      page: visit.page.slice(0, 64),
-      device: visit.device,
-      referrer: visit.referrer.slice(0, 120) || 'Direct',
-      visitorTag: visit.visitorTag.slice(0, 32),
+      page: (visit.page || 'overview').slice(0, 64),
+      device: visit.device === 'mobile' ? 'mobile' : 'desktop',
+      referrer: (visit.referrer || 'Direct').slice(0, 120),
+      visitorTag: (visit.visitorTag || 'visitor').slice(0, 32),
       createdAt: serverTimestamp(),
     });
     return { success: true };
@@ -462,10 +669,14 @@ export async function logSiteVisitToFirestore(visit: {
   }
 }
 
-// Real-time subscription to persisted site visits
+// Real-time subscription to persisted site visits (owner admin only)
 export function subscribeToSiteVisits(
   onUpdate: (visits: SiteVisitRecord[]) => void
 ): Unsubscribe {
+  if (!isOwnerAdmin(auth.currentUser)) {
+    onUpdate([]);
+    return () => {};
+  }
   try {
     const q = query(collection(db, 'site_visits'), orderBy('createdAt', 'desc'), limit(500));
     return onSnapshot(
@@ -496,5 +707,3 @@ export function subscribeToSiteVisits(
     return () => {};
   }
 }
-
-

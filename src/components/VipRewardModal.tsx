@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Gift,
@@ -8,12 +8,26 @@ import {
   ExternalLink,
   CalendarClock,
   Lock,
+  ShieldCheck,
+  AlertCircle,
+  Loader2,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { VipPass } from '../types';
-import { saveVipPass } from '../utils/vipPass';
+import { cacheVerifiedVipPass } from '../utils/vipPass';
+import {
+  signInWithGooglePopup,
+  claimUniqueMonthlyPass,
+  fetchMyVipPass,
+  subscribeToAuthState,
+} from '../lib/firebase';
 import { sereneAudio } from '../utils/audioPlayer';
-import { GENERAL_MOSQUE_BG } from '../navigation';
+import {
+  GENERAL_MOSQUE_BG,
+  LIVE_APP_DISPLAY,
+  FREE_CODE_SITE_URL,
+  FREE_CODE_SITE_DISPLAY,
+} from '../navigation';
 
 interface VipRewardModalProps {
   isOpen: boolean;
@@ -23,6 +37,29 @@ interface VipRewardModalProps {
   onOpenLiveAppModal: () => void;
 }
 
+function formatGoogleAuthError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err || '');
+  if (raw.includes('popup-closed-by-user')) {
+    return 'Google sign-in window was closed before completing.';
+  }
+  if (raw.includes('popup-blocked')) {
+    return 'Please allow pop-ups in your browser to sign in with Google.';
+  }
+  if (raw.includes('unauthorized-domain')) {
+    return `Add ${FREE_CODE_SITE_DISPLAY} under Firebase Console → Authentication → Settings → Authorized domains.`;
+  }
+  if (raw.includes('network-request-failed')) {
+    return 'Network issue while connecting to Google. Please check your connection and try again.';
+  }
+  if (raw.includes('email address must be verified')) {
+    return 'Please use a verified Google email address to claim your code.';
+  }
+  if (raw.includes('PERMISSION_DENIED') || raw.includes('Missing or insufficient permissions')) {
+    return 'Database security check declined this request. Please ensure you signed in with a verified Google account.';
+  }
+  return 'Could not complete Google Sign-In right now. Please try again.';
+}
+
 export const VipRewardModal: React.FC<VipRewardModalProps> = ({
   isOpen,
   onClose,
@@ -30,17 +67,34 @@ export const VipRewardModal: React.FC<VipRewardModalProps> = ({
   onPassGenerated,
   onOpenLiveAppModal,
 }) => {
-  const [userName, setUserName] = useState<string>('');
-  const [userEmail, setUserEmail] = useState<string>('');
   const [copied, setCopied] = useState<boolean>(false);
   const [isRedeeming, setIsRedeeming] = useState<boolean>(false);
   const [isGoogleSigningIn, setIsGoogleSigningIn] = useState<boolean>(false);
-  const [showGoogleAccountForm, setShowGoogleAccountForm] = useState<boolean>(false);
-  const [googleEmailInput, setGoogleEmailInput] = useState<string>('');
+  const [authError, setAuthError] = useState<string>('');
+  const [statusNotice, setStatusNotice] = useState<string>('');
+
+  // Restore verified pass from Firestore if a Google user returns signed in
+  useEffect(() => {
+    if (!isOpen) return;
+    setAuthError('');
+    setStatusNotice('');
+
+    const unsubscribe = subscribeToAuthState(async (user) => {
+      if (!user || !user.emailVerified || vipPass) return;
+      const existing = await fetchMyVipPass(user.uid);
+      if (existing) {
+        cacheVerifiedVipPass(existing);
+        onPassGenerated(existing);
+        setStatusNotice('Welcome back — your locked 1-month code was restored from our database.');
+      }
+    });
+
+    return () => unsubscribe();
+  }, [isOpen, vipPass, onPassGenerated]);
 
   if (!isOpen) return null;
 
-  const triggerRewardCelebration = (name: string, email: string) => {
+  const triggerCelebration = () => {
     sereneAudio.playPrayerChime();
     try {
       confetti({
@@ -50,31 +104,36 @@ export const VipRewardModal: React.FC<VipRewardModalProps> = ({
         colors: ['#34d399', '#dfb15b', '#85e3b3', '#1b4332', '#fce09b'],
       });
     } catch {}
-
-    const pass = saveVipPass(name || 'Habibi Member', email);
-    onPassGenerated(pass);
   };
 
-  const handleGoogleSignIn = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (vipPass || !googleEmailInput.trim()) return;
+  const handleGoogleSignIn = async () => {
+    if (isGoogleSigningIn || vipPass) return;
+    setAuthError('');
+    setStatusNotice('');
     setIsGoogleSigningIn(true);
-    const cleanEmail = googleEmailInput.trim();
-    const derivedName = cleanEmail.split('@')[0] || 'Believer';
-    setTimeout(() => {
-      setIsGoogleSigningIn(false);
-      setShowGoogleAccountForm(false);
-      setGoogleEmailInput('');
-      triggerRewardCelebration(derivedName, cleanEmail);
-    }, 400);
-  };
 
-  const handleManualClaim = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (vipPass || !userEmail.trim()) return;
-    triggerRewardCelebration(userName || userEmail.split('@')[0], userEmail);
-    setUserName('');
-    setUserEmail('');
+    try {
+      const user = await signInWithGooglePopup();
+      const { pass, alreadyExisted } = await claimUniqueMonthlyPass(user);
+
+      cacheVerifiedVipPass(pass);
+      onPassGenerated(pass);
+
+      if (alreadyExisted) {
+        setStatusNotice(
+          'This Google account already claimed its 1-month code. Here is your original locked pass.'
+        );
+      } else {
+        triggerCelebration();
+        setStatusNotice(
+          `Verified at ${FREE_CODE_SITE_DISPLAY}. Redeem on ${LIVE_APP_DISPLAY}.`
+        );
+      }
+    } catch (err) {
+      setAuthError(formatGoogleAuthError(err));
+    } finally {
+      setIsGoogleSigningIn(false);
+    }
   };
 
   const handleCopyCode = (code: string) => {
@@ -97,7 +156,7 @@ export const VipRewardModal: React.FC<VipRewardModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
       <div className="bg-[#0d1c16] border border-[#2d5a47] rounded-3xl max-w-md w-full overflow-hidden shadow-2xl relative text-[#f5f8f6]">
-        {/* Bright Mosque Header Backdrop */}
+        {/* Mosque Header Backdrop */}
         <div className="relative h-28 w-full overflow-hidden">
           <img
             src={GENERAL_MOSQUE_BG}
@@ -127,103 +186,78 @@ export const VipRewardModal: React.FC<VipRewardModalProps> = ({
                 <h3 className="font-display text-xl sm:text-2xl font-bold text-[#f5f8f6]">
                   Sign In for 1 Free Month
                 </h3>
-                <p className="text-xs text-[#cbdcd3] mt-1 leading-relaxed">
-                  Receive your personal <span className="text-[#dfb15b] font-mono font-bold">MH-1M-XXXX</span> access code for 30 days free. Once signed in, this account is locked to your code.
+                <p className="text-xs text-[#cbdcd3] mt-1.5 leading-relaxed">
+                  Verify your Google account to receive one exclusive{' '}
+                  <span className="text-[#dfb15b] font-mono font-bold">MH-1M-XXXX-XXXX</span>{' '}
+                  code to use on <span className="text-[#85e3b3] font-semibold">{LIVE_APP_DISPLAY}</span>.
                 </p>
               </div>
 
-              <div className="space-y-2">
-                <button
-                  id="google-signin-btn"
-                  type="button"
-                  onClick={() => setShowGoogleAccountForm((v) => !v)}
-                  disabled={isGoogleSigningIn}
-                  className="w-full py-3 px-4 rounded-xl bg-[#12271e] hover:bg-[#19362a] text-[#f5f8f6] font-semibold text-xs sm:text-sm flex items-center justify-center gap-3 border border-[#2d5a47] transition-all cursor-pointer"
-                >
-                  <svg className="w-4 h-4" viewBox="0 0 24 24">
+              {authError && (
+                <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-500/40 text-xs text-rose-200 flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <span>{authError}</span>
+                </div>
+              )}
+
+              <button
+                id="google-signin-btn"
+                type="button"
+                onClick={handleGoogleSignIn}
+                disabled={isGoogleSigningIn}
+                className="w-full py-3.5 px-4 rounded-xl bg-[#f5f8f6] hover:bg-white disabled:opacity-70 text-[#0b1f18] font-bold text-sm flex items-center justify-center gap-3 shadow-lg transition-all cursor-pointer"
+              >
+                {isGoogleSigningIn ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-[#1b4332]" />
+                ) : (
+                  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
                     <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z" />
                     <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.34 24 12 24z" />
                     <path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z" />
                     <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.34 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z" />
                   </svg>
-                  <span>{isGoogleSigningIn ? 'Generating Unique Code...' : 'Sign In with Google'}</span>
-                </button>
-
-                {showGoogleAccountForm && (
-                  <form
-                    onSubmit={handleGoogleSignIn}
-                    className="p-3 bg-[#10221a] border border-[#2d5a47] rounded-2xl space-y-2.5"
-                  >
-                    <div className="text-[11px] font-semibold text-[#f5f8f6] flex items-center justify-between">
-                      <span>Enter your Google Email</span>
-                      <button
-                        type="button"
-                        onClick={() => setShowGoogleAccountForm(false)}
-                        className="text-[10px] text-[#9cb5a8] hover:text-white cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                    <input
-                      type="email"
-                      required
-                      value={googleEmailInput}
-                      onChange={(e) => setGoogleEmailInput(e.target.value)}
-                      placeholder="yourname@gmail.com"
-                      className="w-full bg-[#091310] border border-[#244c3b] rounded-xl px-3 py-2 text-xs text-[#f5f8f6] placeholder-[#6a8779] focus:outline-none focus:border-[#34d399]"
-                    />
-                    <button
-                      type="submit"
-                      className="w-full py-2 rounded-xl bg-[#1b4332] hover:bg-[#245842] text-xs font-semibold text-[#85e3b3] cursor-pointer"
-                    >
-                      Confirm &amp; Issue Unique Code
-                    </button>
-                  </form>
                 )}
-              </div>
+                <span>
+                  {isGoogleSigningIn ? 'Verifying & Issuing Code...' : 'Continue with Google'}
+                </span>
+              </button>
 
-              <div className="flex items-center gap-3 my-2">
-                <div className="h-px bg-[#1f4234] flex-1" />
-                <span className="text-[10px] uppercase tracking-wider text-[#9cb5a8]">or sign in with email</span>
-                <div className="h-px bg-[#1f4234] flex-1" />
-              </div>
-
-              <form onSubmit={handleManualClaim} className="space-y-2.5">
-                <input
-                  type="text"
-                  value={userName}
-                  onChange={(e) => setUserName(e.target.value)}
-                  placeholder="Your name"
-                  className="w-full bg-[#091310] border border-[#244c3b] rounded-xl px-3 py-2.5 text-xs text-[#f5f8f6] placeholder-[#6a8779] focus:outline-none focus:border-[#34d399]"
-                />
-                <input
-                  type="email"
-                  required
-                  value={userEmail}
-                  onChange={(e) => setUserEmail(e.target.value)}
-                  placeholder="Enter your email address"
-                  className="w-full bg-[#091310] border border-[#244c3b] rounded-xl px-3 py-2.5 text-xs text-[#f5f8f6] placeholder-[#6a8779] focus:outline-none focus:border-[#34d399]"
-                />
-
-                <button
-                  type="submit"
-                  className="w-full py-2.5 rounded-xl font-bold text-xs text-[#08120e] bg-gradient-to-r from-[#dfb15b] to-[#d4af37] hover:from-[#fce09b] flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Gift className="w-3.5 h-3.5" />
-                  <span>Generate My Unique 1-Month Code</span>
-                </button>
-              </form>
-
-              <div className="text-[11px] text-center text-[#9cb5a8] pt-1">
-                One account per device · 1 Free Month upon sign-in
+              <div className="rounded-2xl bg-[#091310] border border-[#1f4234] p-3.5 space-y-2 text-[11px] text-[#b8cfc3]">
+                <div className="flex items-start gap-2">
+                  <ShieldCheck className="w-4 h-4 text-[#34d399] shrink-0 mt-0.5" />
+                  <span>
+                    <strong className="text-[#f5f8f6]">Anti-Duplicate Database Lock:</strong> Each verified Google account receives strictly one unique 1-month code — even if you switch devices.
+                  </span>
+                </div>
+                <div className="flex items-start gap-2">
+                  <Lock className="w-4 h-4 text-[#dfb15b] shrink-0 mt-0.5" />
+                  <span>
+                    Protected against unauthorized access and repeat claims on{' '}
+                    <a
+                      href={FREE_CODE_SITE_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#dfb15b] hover:underline font-medium"
+                    >
+                      {FREE_CODE_SITE_DISPLAY}
+                    </a>
+                    .
+                  </span>
+                </div>
               </div>
             </div>
           ) : (
             <div className="space-y-4 text-center">
               <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#85e3b3]">
                 <Sparkles className="w-3.5 h-3.5 text-[#dfb15b]" />
-                <span>Personal 1-Month Pass Active</span>
+                <span>Verified 1-Month Pass Active</span>
               </div>
+
+              {statusNotice && (
+                <div className="p-2.5 rounded-xl bg-[#112c22] border border-[#34d399]/40 text-[11px] text-[#a7f3d0]">
+                  {statusNotice}
+                </div>
+              )}
 
               <div className="rounded-2xl bg-[#12261e] border border-[#dfb15b]/50 p-4 text-left space-y-3">
                 <div className="flex items-center justify-between pb-2 border-b border-[#234b39]">
@@ -232,8 +266,8 @@ export const VipRewardModal: React.FC<VipRewardModalProps> = ({
                     <div className="text-[10px] text-[#dfb15b] font-mono">{vipPass.tier}</div>
                   </div>
                   <span className="text-[10px] text-[#34d399] flex items-center gap-1 font-medium">
-                    <Lock className="w-3 h-3" />
-                    <span>Account Locked</span>
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>Google Verified</span>
                   </span>
                 </div>
 
@@ -241,7 +275,7 @@ export const VipRewardModal: React.FC<VipRewardModalProps> = ({
                   <div className="text-[10px] text-[#9cb5a8] uppercase font-mono">
                     Your Personal Access Code
                   </div>
-                  <div className="text-xl sm:text-2xl font-extrabold font-mono text-[#dfb15b] tracking-wider">
+                  <div className="text-lg sm:text-xl font-extrabold font-mono text-[#dfb15b] tracking-wider">
                     {vipPass.code}
                   </div>
                   <div className="text-[11px] text-[#85e3b3] flex items-center justify-center gap-1.5 pt-0.5">
@@ -260,7 +294,9 @@ export const VipRewardModal: React.FC<VipRewardModalProps> = ({
 
                 <div className="text-[11px] text-[#9cb5a8] bg-[#0a1611] px-3 py-2 rounded-lg border border-[#1f4234] flex items-center gap-2">
                   <Lock className="w-3.5 h-3.5 text-[#dfb15b] shrink-0" />
-                  <span>Signed in and locked to this email. Additional emails cannot be signed in here.</span>
+                  <span>
+                    Permanently locked to this Google account in our secure database. Repeat claims are blocked.
+                  </span>
                 </div>
               </div>
 
@@ -283,7 +319,9 @@ export const VipRewardModal: React.FC<VipRewardModalProps> = ({
                   className="w-full py-2.5 rounded-xl font-semibold text-xs text-[#f5f8f6] bg-[#12261e] hover:bg-[#19352a] border border-[#2d5a47] flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <ExternalLink className="w-3.5 h-3.5 text-[#34d399]" />
-                  <span>{isRedeeming ? 'Opening App...' : 'Open Live Web App'}</span>
+                  <span>
+                    {isRedeeming ? 'Opening App...' : `Open ${LIVE_APP_DISPLAY}`}
+                  </span>
                 </button>
               </div>
             </div>

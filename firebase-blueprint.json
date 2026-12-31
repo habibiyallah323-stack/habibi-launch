@@ -1,74 +1,223 @@
 {
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Muslim Habibi Firestore Blueprint",
+  "description": "Strict database schema for Google-authenticated unique 1-month VIP codes, anti-duplicate code claims, inquiries, community feature wishes, and site visit analytics.",
   "entities": {
-    "vip_subscribers": {
-      "title": "VIP Subscribers & Pass Holders",
-      "description": "Stores registered user emails, names, and generated MH-VIP-XXXX pass codes.",
+    "vip_pass": {
+      "title": "VIP Pass (One Per Verified Google Account)",
+      "description": "Authoritative 1-month free VIP code locked to a verified Firebase Auth UID. Prevents duplicate or unauthorized claims.",
       "type": "object",
       "properties": {
-        "email": { "type": "string", "description": "User email address" },
-        "name": { "type": "string", "description": "User display name" },
-        "vipCode": { "type": "string", "description": "Unique 4-digit MH-VIP code" },
-        "tier": { "type": "string", "description": "Membership tier" },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Timestamp created" },
-        "platform": { "type": "string", "description": "Registration platform" },
-        "appUrl": { "type": "string", "description": "Target live application URL" }
+        "uid": {
+          "type": "string",
+          "description": "Verified Firebase Auth UID matching the document ID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google account email address."
+        },
+        "name": {
+          "type": "string",
+          "description": "User display name from Google profile."
+        },
+        "vipCode": {
+          "type": "string",
+          "pattern": "^MH-1M-[A-Z0-9]{4}-[A-Z0-9]{4}$",
+          "description": "Cryptographically unique 1-month access code."
+        },
+        "tier": {
+          "type": "string",
+          "enum": ["1-Month Free VIP"],
+          "description": "Membership tier granted upon sign-in."
+        },
+        "durationDays": {
+          "type": "integer",
+          "description": "Duration in days (fixed at 30)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Active", "Revoked"],
+          "description": "Current pass status."
+        },
+        "platform": {
+          "type": "string",
+          "description": "Platform scope (web-and-android-apk)."
+        },
+        "appUrl": {
+          "type": "string",
+          "description": "Official live application URL (https://muslimhabibi.netlify.app/)."
+        },
+        "expiresAtIso": {
+          "type": "string",
+          "description": "ISO date string for 30-day expiration display."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the pass was claimed."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "name",
+        "vipCode",
+        "tier",
+        "durationDays",
+        "status",
+        "platform",
+        "appUrl",
+        "expiresAtIso",
+        "createdAt"
+      ]
+    },
+    "vip_code_claim": {
+      "title": "VIP Code Uniqueness Lock",
+      "description": "Atomic reservation ledger keyed by vipCode to guarantee zero duplicate codes across accounts.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Verified Firebase Auth UID holding this code."
+        },
+        "vipCode": {
+          "type": "string",
+          "pattern": "^MH-1M-[A-Z0-9]{4}-[A-Z0-9]{4}$",
+          "description": "Unique code matching the document ID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the lock was created."
+        }
+      },
+      "required": ["uid", "vipCode", "createdAt"]
+    },
+    "vip_subscriber": {
+      "title": "Legacy VIP Subscribers Archive",
+      "description": "Admin-only read/delete archive of legacy subscriber records.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "name": { "type": "string" },
+        "vipCode": { "type": "string" },
+        "tier": { "type": "string" },
+        "platform": { "type": "string" },
+        "appUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["email", "vipCode"]
     },
-    "inquiries": {
-      "title": "User and Business Inquiries",
-      "description": "Stores messages, partnership requests, and questions sent to habibiyallah323@gmail.com.",
+    "inquiry": {
+      "title": "User and Business Inquiry",
+      "description": "Publicly submittable inquiry routed to muslimhabibi06@gmail.com; readable only by verified owner admin.",
       "type": "object",
       "properties": {
-        "name": { "type": "string", "description": "Sender name" },
-        "email": { "type": "string", "description": "Sender email" },
-        "recipientEmail": { "type": "string", "description": "Destination email address (habibiyallah323@gmail.com)" },
-        "category": { "type": "string", "description": "Inquiry category (General, Aloha Partnership, Halal Souq, VIP Support)" },
-        "subject": { "type": "string", "description": "Subject of the inquiry" },
-        "message": { "type": "string", "description": "Detailed inquiry message" },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Timestamp created" },
-        "status": { "type": "string", "description": "Status of inquiry (pending, reviewed)" }
+        "name": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "recipientEmail": { "type": "string" },
+        "category": { "type": "string" },
+        "subject": { "type": "string" },
+        "message": { "type": "string" },
+        "source": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "reviewed", "replied", "archived"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["email", "message", "recipientEmail"]
+      "required": [
+        "name",
+        "email",
+        "recipientEmail",
+        "category",
+        "subject",
+        "message",
+        "source",
+        "status",
+        "createdAt"
+      ]
     },
-    "app_feature_wishes": {
-      "title": "Launch Feature Requests & Community Comments",
-      "description": "User comments and feature requests for what they want in the app as soon as it launches.",
+    "app_feature_wish": {
+      "title": "Launch Feature Request",
+      "description": "Community suggestion submitted for upcoming app updates.",
       "type": "object",
       "properties": {
-        "title": { "type": "string", "description": "Short title of the feature or suggestion" },
-        "comment": { "type": "string", "description": "Detailed comment/suggestion on what they want in the app" },
-        "authorName": { "type": "string", "description": "Author name" },
-        "authorEmail": { "type": "string", "description": "Author email address (optional for notification)" },
-        "category": { "type": "string", "description": "Category (Spiritual, Prayer, Watch, Community, Kids, etc.)" },
-        "upvotes": { "type": "integer", "description": "Community upvote count" },
-        "urgency": { "type": "string", "description": "Wanted at Launch / Day 1 Priority" },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Submission timestamp" }
+        "title": { "type": "string" },
+        "comment": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorEmail": { "type": "string" },
+        "category": { "type": "string" },
+        "urgency": {
+          "type": "string",
+          "enum": ["Must-Have Day 1", "High Priority", "Great Idea", "Future Update"]
+        },
+        "upvotes": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["title", "comment"]
+      "required": [
+        "title",
+        "comment",
+        "authorName",
+        "category",
+        "urgency",
+        "upvotes",
+        "createdAt"
+      ]
+    },
+    "site_visit": {
+      "title": "Site Visit Analytics Event",
+      "description": "Anonymous page visit event writable by visitors and readable only by verified owner admin.",
+      "type": "object",
+      "properties": {
+        "page": { "type": "string" },
+        "device": { "type": "string", "enum": ["mobile", "desktop"] },
+        "referrer": { "type": "string" },
+        "visitorTag": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["page", "device", "referrer", "visitorTag", "createdAt"]
+    },
+    "admin_role": {
+      "title": "Admin Role Assignment",
+      "description": "Server-managed administrator role records.",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["admin"] },
+        "email": { "type": "string" }
+      },
+      "required": ["role"]
     }
   },
   "firestore": {
+    "/vip_passes/{uid}": {
+      "schema": { "$ref": "#/entities/vip_pass" },
+      "description": "One locked 1-month VIP pass per verified Google account UID; owner reads own pass, owner admin reads/manages all."
+    },
+    "/vip_code_claims/{vipCode}": {
+      "schema": { "$ref": "#/entities/vip_code_claim" },
+      "description": "Atomic code uniqueness lock paired with /vip_passes/{uid} via Firestore transaction."
+    },
     "/vip_subscribers/{subscriberId}": {
-      "entity": "vip_subscribers",
-      "rules": {
-        "read": "true",
-        "write": "true"
-      }
+      "schema": { "$ref": "#/entities/vip_subscriber" },
+      "description": "Legacy VIP subscriber records accessible only to verified owner admin."
     },
     "/inquiries/{inquiryId}": {
-      "entity": "inquiries",
-      "rules": {
-        "read": "true",
-        "write": "true"
-      }
+      "schema": { "$ref": "#/entities/inquiry" },
+      "description": "Write-only public inquiry intake; private inbox readable and manageable only by verified owner admin."
     },
     "/app_feature_wishes/{wishId}": {
-      "entity": "app_feature_wishes",
-      "rules": {
-        "read": "true",
-        "write": "true"
-      }
+      "schema": { "$ref": "#/entities/app_feature_wish" },
+      "description": "Publicly readable community feature requests with validated creation and admin moderation."
+    },
+    "/site_visits/{visitId}": {
+      "schema": { "$ref": "#/entities/site_visit" },
+      "description": "Anonymous visitor analytics events writable by visitors and readable only by verified owner admin."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/admin_role" },
+      "description": "Server-managed admin roles; read-only for the user or owner admin."
     }
   }
 }

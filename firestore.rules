@@ -1,20 +1,230 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // VIP Subscribers collection allowing users to save and read their VIP credentials
-    match /vip_subscribers/{subscriberId} {
-      allow read, write: if true;
-    }
-    // Inquiries collection routed to habibiyallah323@gmail.com
-    match /inquiries/{inquiryId} {
-      allow read, write: if true;
-    }
-    // Launch Feature Requests & Community Comments
-    match /app_feature_wishes/{wishId} {
-      allow read, write: if true;
-    }
+
+    // Default deny all unmatched paths
     match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if false;
+    }
+
+    // ---------- Helper Functions ----------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email.lower() == 'habibiyallah323@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[A-Za-z0-9_-]+$');
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidEmail(val) {
+      return val is string &&
+        val.size() >= 5 &&
+        val.size() <= 160 &&
+        val.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    function isValidVipCode(val) {
+      return val is string && val.matches('^MH-1M-[A-Z0-9]{4}-[A-Z0-9]{4}$');
+    }
+
+    function isValidVipPassCreate(uid) {
+      let data = request.resource.data;
+      let expectedKeys = [
+        'uid',
+        'email',
+        'name',
+        'vipCode',
+        'tier',
+        'durationDays',
+        'status',
+        'platform',
+        'appUrl',
+        'expiresAtIso',
+        'createdAt'
+      ];
+      return data.keys().hasAll(expectedKeys) &&
+        data.keys().hasOnly(expectedKeys) &&
+        data.uid == uid &&
+        data.uid == request.auth.uid &&
+        isValidEmail(data.email) &&
+        data.email.lower() == request.auth.token.email.lower() &&
+        isValidString(data.name, 1, 100) &&
+        isValidVipCode(data.vipCode) &&
+        data.tier == '1-Month Free VIP' &&
+        data.durationDays == 30 &&
+        data.status == 'Active' &&
+        data.platform == 'web-and-android-apk' &&
+        data.appUrl == 'https://muslimhabibi.netlify.app/' &&
+        isValidString(data.expiresAtIso, 10, 40) &&
+        data.createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/vip_code_claims/$(data.vipCode)) &&
+        getAfter(/databases/$(database)/documents/vip_code_claims/$(data.vipCode)).data.uid == uid;
+    }
+
+    function isValidVipCodeClaimCreate(vipCode) {
+      let data = request.resource.data;
+      let expectedKeys = ['uid', 'vipCode', 'createdAt'];
+      return data.keys().hasAll(expectedKeys) &&
+        data.keys().hasOnly(expectedKeys) &&
+        isValidVipCode(vipCode) &&
+        data.vipCode == vipCode &&
+        data.uid == request.auth.uid &&
+        data.createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/vip_passes/$(request.auth.uid)) &&
+        getAfter(/databases/$(database)/documents/vip_passes/$(request.auth.uid)).data.vipCode == vipCode;
+    }
+
+    function isValidInquiryCreate() {
+      let data = request.resource.data;
+      let expectedKeys = [
+        'name',
+        'email',
+        'recipientEmail',
+        'category',
+        'subject',
+        'message',
+        'source',
+        'status',
+        'createdAt'
+      ];
+      return data.keys().hasAll(expectedKeys) &&
+        data.keys().hasOnly(expectedKeys) &&
+        isValidString(data.name, 1, 100) &&
+        isValidEmail(data.email) &&
+        data.recipientEmail == 'muslimhabibi06@gmail.com' &&
+        isValidString(data.category, 1, 60) &&
+        isValidString(data.subject, 1, 160) &&
+        isValidString(data.message, 1, 3000) &&
+        isValidString(data.source, 1, 40) &&
+        data.status == 'pending' &&
+        data.createdAt == request.time;
+    }
+
+    function isValidInquiryStatusUpdate() {
+      let data = request.resource.data;
+      return data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
+        data.status in ['pending', 'reviewed', 'replied', 'archived'];
+    }
+
+    function isValidFeatureWishCreate() {
+      let data = request.resource.data;
+      let expectedKeys = [
+        'title',
+        'comment',
+        'authorName',
+        'authorEmail',
+        'category',
+        'urgency',
+        'upvotes',
+        'createdAt'
+      ];
+      return data.keys().hasAll(expectedKeys) &&
+        data.keys().hasOnly(expectedKeys) &&
+        isValidString(data.title, 2, 120) &&
+        isValidString(data.comment, 2, 1200) &&
+        isValidString(data.authorName, 1, 80) &&
+        (data.authorEmail == '' || isValidEmail(data.authorEmail)) &&
+        isValidString(data.category, 1, 60) &&
+        data.urgency in ['Must-Have Day 1', 'High Priority', 'Great Idea', 'Future Update'] &&
+        data.upvotes == 1 &&
+        data.createdAt == request.time;
+    }
+
+    function isValidSiteVisitCreate() {
+      let data = request.resource.data;
+      let expectedKeys = ['page', 'device', 'referrer', 'visitorTag', 'createdAt'];
+      return data.keys().hasAll(expectedKeys) &&
+        data.keys().hasOnly(expectedKeys) &&
+        isValidString(data.page, 1, 64) &&
+        data.device in ['mobile', 'desktop'] &&
+        isValidString(data.referrer, 1, 120) &&
+        isValidString(data.visitorTag, 1, 32) &&
+        data.createdAt == request.time;
+    }
+
+    // ---------- Connection Health Check ----------
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // ---------- VIP Passes (Strictly 1 Per Verified Google Account UID) ----------
+    match /vip_passes/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isOwner(uid) && isValidVipPassCreate(uid);
+      allow update: if isAdmin() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
+        request.resource.data.status in ['Active', 'Revoked'];
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Atomic Unique Code Claim Ledger ----------
+    match /vip_code_claims/{vipCode} {
+      allow get: if isValidVipCode(vipCode) && isVerifiedUser() && (
+        resource == null ||
+        resource.data.uid == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isAdmin();
+      allow create: if isValidVipCode(vipCode) && isVerifiedUser() && isValidVipCodeClaimCreate(vipCode);
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Legacy VIP Archive (Owner Admin Only) ----------
+    match /vip_subscribers/{subscriberId} {
+      allow read, delete: if isAdmin();
+      allow create, update: if false;
+    }
+
+    // ---------- Inquiries (Public Write-Only Intake, Admin-Only Private Inbox) ----------
+    match /inquiries/{inquiryId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(inquiryId) && isValidInquiryCreate();
+      allow update: if isAdmin() && isValidInquiryStatusUpdate();
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Community Feature Requests (PII-protected) ----------
+    match /app_feature_wishes/{wishId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(wishId) && isValidFeatureWishCreate();
+      allow update, delete: if isAdmin();
+    }
+
+    // ---------- Anonymous Site Visit Analytics ----------
+    match /site_visits/{visitId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(visitId) && isValidSiteVisitCreate();
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Server-Managed Admin Roles ----------
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow write: if false;
     }
   }
 }

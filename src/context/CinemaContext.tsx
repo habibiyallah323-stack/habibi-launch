@@ -11,8 +11,134 @@ const VOICE_DISPLAY_NAMES: Record<NarratorStyle, string> = {
   scholar: 'Studio Calm',
 };
 
-function getStoryAudioUrl(sceneId: number, style: NarratorStyle): string {
+function getAppBasePath(): string {
+  const raw = import.meta.env.BASE_URL || '/';
+  return raw.endsWith('/') ? raw : `${raw}/`;
+}
+
+function getStaticStoryAudioUrl(sceneId: number, style: NarratorStyle): string {
+  return `${getAppBasePath()}story-audio/scene-${sceneId}-${encodeURIComponent(style)}.mp3`;
+}
+
+function getApiStoryAudioUrl(sceneId: number, style: NarratorStyle): string {
   return `/api/story/audio/${sceneId}?style=${encodeURIComponent(style)}`;
+}
+
+// Module-level cache so once we detect a static host (e.g. Netlify), we never waste
+// time probing missing /api/story/audio routes or losing browser user-gesture tokens.
+const resolvedUrlCache = new Map<string, string>();
+const prefetchedBlobUrls = new Map<string, string>();
+const inflightPrefetches = new Map<string, Promise<string | null>>();
+let detectedStaticOnlyHost = false;
+let backgroundPrefetchStarted = false;
+
+function prefetchStoryMp3(sceneId: number, style: NarratorStyle = 'storyteller'): Promise<string | null> {
+  const url = getStaticStoryAudioUrl(sceneId, style);
+  const existing = prefetchedBlobUrls.get(url);
+  if (existing) return Promise.resolve(existing);
+
+  const pending = inflightPrefetches.get(url);
+  if (pending) return pending;
+
+  const task = fetch(url, { cache: 'force-cache' })
+    .then(async (res) => {
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (!res.ok || ct.includes('text/html')) return null;
+      const blob = await res.blob();
+      if (blob.size < 1000) return null;
+      const objectUrl = URL.createObjectURL(blob);
+      prefetchedBlobUrls.set(url, objectUrl);
+      return objectUrl;
+    })
+    .catch(() => null)
+    .finally(() => {
+      inflightPrefetches.delete(url);
+    });
+
+  inflightPrefetches.set(url, task);
+  return task;
+}
+
+function startBackgroundStoryPrefetch(): void {
+  if (backgroundPrefetchStarted || typeof window === 'undefined') return;
+  backgroundPrefetchStarted = true;
+  // Load Chapter 1 immediately with highest priority, then quietly cache 2..8 (~1.5 MB total).
+  void (async () => {
+    await prefetchStoryMp3(1, 'storyteller');
+    for (let i = 1; i < CINEMA_SCENES.length; i++) {
+      await prefetchStoryMp3(CINEMA_SCENES[i].id, 'storyteller');
+    }
+  })();
+}
+
+async function isPlayableAudioUrl(url: string): Promise<boolean> {
+  try {
+    const res = await fetch(url, { method: 'HEAD', cache: 'no-store' });
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    return res.ok && !ct.includes('text/html') && (ct.includes('audio') || ct.includes('octet-stream') || ct === '');
+  } catch {
+    return false;
+  }
+}
+
+async function resolveStoryAudioUrl(sceneId: number, style: NarratorStyle): Promise<string> {
+  const key = `${sceneId}:${style}`;
+  const cached = resolvedUrlCache.get(key);
+  if (cached) return cached;
+
+  const guaranteedStatic = getStaticStoryAudioUrl(sceneId, 'storyteller');
+
+  // If style is storyteller or host is already known static-only (e.g. Netlify),
+  // immediately return the bundled MP3 with zero network latency.
+  if (style === 'storyteller' || detectedStaticOnlyHost) {
+    resolvedUrlCache.set(key, guaranteedStatic);
+    return guaranteedStatic;
+  }
+
+  // 1. Check if a static MP3 exists for this extra style
+  const staticStyleUrl = getStaticStoryAudioUrl(sceneId, style);
+  if (await isPlayableAudioUrl(staticStyleUrl)) {
+    resolvedUrlCache.set(key, staticStyleUrl);
+    return staticStyleUrl;
+  }
+
+  // 2. Try Express Gemini TTS backend (only works on full-stack Node server)
+  const apiUrl = getApiStoryAudioUrl(sceneId, style);
+  try {
+    const probe = await fetch(apiUrl, { method: 'GET' });
+    const ct = (probe.headers.get('content-type') || '').toLowerCase();
+    if (probe.ok && !ct.includes('text/html') && (ct.includes('audio') || ct.includes('wav') || ct.includes('mpeg'))) {
+      resolvedUrlCache.set(key, apiUrl);
+      return apiUrl;
+    }
+    if (ct.includes('text/html') || probe.status === 404) {
+      detectedStaticOnlyHost = true;
+    }
+  } catch {
+    detectedStaticOnlyHost = true;
+  }
+
+  // 3. Always fall back to the bundled storyteller MP3
+  resolvedUrlCache.set(key, guaranteedStatic);
+  return guaranteedStatic;
+}
+
+function pickBrowserVoice(style: NarratorStyle): SpeechSynthesisVoice | null {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+  const voices = window.speechSynthesis.getVoices() || [];
+  const english = voices.filter((v) => v.lang.toLowerCase().startsWith('en'));
+  if (english.length === 0) return voices[0] || null;
+
+  if (style === 'warm-guide') {
+    const warm = english.find((v) =>
+      /samantha|aria|jenny|sonia|serena|moira|karen|zira|google uk english female|female/i.test(v.name)
+    );
+    if (warm) return warm;
+  }
+  const preferred = english.find((v) =>
+    /daniel|arthur|oliver|george|guy|ryan|matthew|google uk english male|google us english/i.test(v.name)
+  );
+  return preferred || english[0];
 }
 
 interface CinemaContextType {
@@ -75,8 +201,8 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
   const [hasStoryStarted, setHasStoryStarted] = useState<boolean>(false);
   const [currentSceneIndex, setCurrentSceneIndex] = useState<number>(0);
   const [isVoiceEnabled, setIsVoiceEnabled] = useState<boolean>(true);
-  const [speechSpeed, setSpeechSpeed] = useState<number>(0.92);
-  const [narratorStyle, setNarratorStyle] = useState<NarratorStyle>('storyteller');
+  const [speechSpeed, setSpeechSpeed] = useState<number>(1.0);
+  const [narratorStyle, setNarratorStyleState] = useState<NarratorStyle>('storyteller');
   const [spokenWordIndex, setSpokenWordIndex] = useState<number>(-1);
   const [progressPercent, setProgressPercent] = useState<number>(0);
   const [isSpeechSpeaking, setIsSpeechSpeaking] = useState<boolean>(false);
@@ -95,6 +221,13 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
   const fallbackTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const fallbackEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const playbackRunIdRef = useRef<number>(0);
+  const handledEffectKeyRef = useRef<string>('');
+
+  const isPlayingRef = useRef<boolean>(false);
+  const isVoiceEnabledRef = useRef<boolean>(true);
+  const speechSpeedRef = useRef<number>(1.0);
+  const narratorStyleRef = useRef<NarratorStyle>('storyteller');
+  const currentSceneIndexRef = useRef<number>(0);
   const hasStoryStartedRef = useRef<boolean>(false);
   const isTextFallbackRef = useRef<boolean>(false);
 
@@ -102,28 +235,66 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
   const activeVoiceName = VOICE_DISPLAY_NAMES[narratorStyle];
 
   useEffect(() => {
+    isPlayingRef.current = isPlaying;
+  }, [isPlaying]);
+  useEffect(() => {
+    isVoiceEnabledRef.current = isVoiceEnabled;
+  }, [isVoiceEnabled]);
+  useEffect(() => {
+    speechSpeedRef.current = speechSpeed;
+  }, [speechSpeed]);
+  useEffect(() => {
+    narratorStyleRef.current = narratorStyle;
+  }, [narratorStyle]);
+  useEffect(() => {
+    currentSceneIndexRef.current = currentSceneIndex;
+  }, [currentSceneIndex]);
+  useEffect(() => {
     hasStoryStartedRef.current = hasStoryStarted;
   }, [hasStoryStarted]);
-
   useEffect(() => {
     isTextFallbackRef.current = isTextFallbackActive;
   }, [isTextFallbackActive]);
 
-  // Create reusable HTML5 audio element once for smooth cross-platform playback alongside YouTube
+  // Create reusable HTML5 audio element once with mobile inline attributes
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const audio = new Audio();
     audio.preload = 'auto';
+    audio.setAttribute('playsinline', '');
+    audio.setAttribute('webkit-playsinline', '');
+    try {
+      (audio as HTMLAudioElement & { preservesPitch?: boolean; webkitPreservesPitch?: boolean }).preservesPitch = true;
+      (audio as HTMLAudioElement & { preservesPitch?: boolean; webkitPreservesPitch?: boolean }).webkitPreservesPitch = true;
+    } catch {}
     audioRef.current = audio;
 
     const preloader = new Audio();
     preloader.preload = 'auto';
+    preloader.setAttribute('playsinline', '');
     preloadAudioRef.current = preloader;
 
+    // Warm up browser speech synthesis voices list in case fallback is ever needed
+    if ('speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.getVoices();
+      } catch {}
+    }
+
+    // Eagerly prefetch Chapter 1 (then 2..8) into memory so playback starts instantaneously
+    startBackgroundStoryPrefetch();
+
     return () => {
-      audio.pause();
-      audio.src = '';
-      preloader.src = '';
+      try {
+        audio.pause();
+        audio.src = '';
+        preloader.src = '';
+      } catch {}
+      if ('speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {}
+      }
       audioRef.current = null;
       preloadAudioRef.current = null;
     };
@@ -133,13 +304,21 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
   useEffect(() => {
     if (audioRef.current) {
       audioRef.current.playbackRate = speechSpeed;
+      try {
+        (audioRef.current as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch = true;
+      } catch {}
     }
   }, [speechSpeed]);
 
-  // Keep mute synced live without restarting the current chapter
+  // Keep mute synced live
   useEffect(() => {
     if (audioRef.current) {
       audioRef.current.muted = !isVoiceEnabled;
+    }
+    if (!isVoiceEnabled && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {}
     }
   }, [isVoiceEnabled]);
 
@@ -158,16 +337,23 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
     }
   }, []);
 
+  const stopSpeechSynthesis = useCallback(() => {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {}
+    }
+  }, []);
+
   const stopAudio = useCallback(() => {
     playbackRunIdRef.current += 1;
     clearTimers();
+    stopSpeechSynthesis();
     const audio = audioRef.current;
     if (audio) {
       try {
         audio.pause();
-      } catch {
-        // Ignore pause errors
-      }
+      } catch {}
       audio.onplay = null;
       audio.onplaying = null;
       audio.onpause = null;
@@ -180,20 +366,18 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
     setIsSpeechSpeaking(false);
     setIsAudioLoading(false);
     setIsTextFallbackActive(false);
-  }, [clearTimers]);
+  }, [clearTimers, stopSpeechSynthesis]);
 
   const unlockSpeech = useCallback(() => {
     sereneAudio.unlock();
     const audio = audioRef.current;
     if (audio) {
       try {
-        audio.muted = !isVoiceEnabled;
-        audio.playbackRate = speechSpeed;
-      } catch {
-        // Ignore
-      }
+        audio.muted = !isVoiceEnabledRef.current;
+        audio.playbackRate = speechSpeedRef.current;
+      } catch {}
     }
-  }, [isVoiceEnabled, speechSpeed]);
+  }, []);
 
   const runSilentReadingTimer = useCallback(
     (text: string, runId: number) => {
@@ -202,7 +386,8 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
 
       const words = text.split(/\s+/).filter(Boolean);
       const totalWords = Math.max(1, words.length);
-      const durationMs = Math.max(5500, (totalWords * 370) / speechSpeed + 1200);
+      const speed = speechSpeedRef.current || 1.0;
+      const durationMs = Math.max(4600, (totalWords * 320) / speed + 700);
       const startTime = Date.now();
 
       setIsTextFallbackActive(true);
@@ -220,144 +405,331 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
 
       fallbackEndTimerRef.current = setTimeout(() => {
         if (playbackRunIdRef.current !== runId) return;
+        handledEffectKeyRef.current = '';
         setCurrentSceneIndex((prev) => (prev + 1) % CINEMA_SCENES.length);
       }, durationMs);
     },
-    [clearTimers, speechSpeed]
+    [clearTimers]
   );
 
-  // Preload next chapter audio quietly once the current scene is actively playing
+  // Spoken fallback via browser Web Speech API if MP3 files ever fail to load on a static host
+  const runBrowserSpeechFallback = useCallback(
+    (scene: CinemaScene, style: NarratorStyle, runId: number): boolean => {
+      if (
+        typeof window === 'undefined' ||
+        !('speechSynthesis' in window) ||
+        typeof SpeechSynthesisUtterance === 'undefined'
+      ) {
+        return false;
+      }
+
+      try {
+        clearTimers();
+        window.speechSynthesis.cancel();
+        const words = scene.narration.split(/\s+/).filter(Boolean);
+        const totalWords = Math.max(1, words.length);
+        const utterance = new SpeechSynthesisUtterance(scene.narration);
+        const voice = pickBrowserVoice(style);
+        if (voice) utterance.voice = voice;
+        utterance.lang = voice?.lang || 'en-US';
+        utterance.rate = Math.max(0.85, Math.min(1.5, speechSpeedRef.current));
+        utterance.pitch = style === 'scholar' ? 0.92 : style === 'warm-guide' ? 1.04 : 0.98;
+        utterance.volume = 1.0;
+
+        let started = false;
+        let wordCursor = 0;
+
+        utterance.onstart = () => {
+          if (playbackRunIdRef.current !== runId) return;
+          started = true;
+          setIsAudioLoading(false);
+          setIsSpeechSpeaking(true);
+          setIsTextFallbackActive(false);
+          setIsAutoplayBlocked(false);
+          setAudioError(null);
+        };
+
+        utterance.onboundary = (ev) => {
+          if (playbackRunIdRef.current !== runId) return;
+          if (ev.name === 'word') {
+            wordCursor = Math.min(totalWords - 1, wordCursor + 1);
+            setSpokenWordIndex(wordCursor);
+            setProgressPercent(Math.min(100, ((wordCursor + 1) / totalWords) * 100));
+          }
+        };
+
+        utterance.onend = () => {
+          if (playbackRunIdRef.current !== runId) return;
+          setIsSpeechSpeaking(false);
+          setIsAudioLoading(false);
+          setSpokenWordIndex(totalWords - 1);
+          setProgressPercent(100);
+          advanceTimerRef.current = setTimeout(() => {
+            if (playbackRunIdRef.current !== runId) return;
+            handledEffectKeyRef.current = '';
+            setCurrentSceneIndex((prev) => (prev + 1) % CINEMA_SCENES.length);
+          }, 260);
+        };
+
+        utterance.onerror = () => {
+          if (playbackRunIdRef.current !== runId) return;
+          setAudioError('Showing text reading mode right now — tap Voice on to retry.');
+          runSilentReadingTimer(scene.narration, runId);
+        };
+
+        window.speechSynthesis.speak(utterance);
+
+        // Safety timer if a browser never fires onstart
+        fallbackEndTimerRef.current = setTimeout(() => {
+          if (playbackRunIdRef.current === runId && !started) {
+            setAudioError('Showing text reading mode right now — tap Voice on to retry.');
+            runSilentReadingTimer(scene.narration, runId);
+          }
+        }, 2500);
+
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [clearTimers, runSilentReadingTimer]
+  );
+
+  // Preload next chapter audio into instant memory cache once the current scene is playing
   const preloadNextScene = useCallback((sceneIdx: number, style: NarratorStyle) => {
     const nextIdx = (sceneIdx + 1) % CINEMA_SCENES.length;
     const nextSceneObj = CINEMA_SCENES[nextIdx];
-    const nextUrl = getStoryAudioUrl(nextSceneObj.id, style);
+    void prefetchStoryMp3(nextSceneObj.id, 'storyteller');
+    const nextUrl =
+      style === 'storyteller' || detectedStaticOnlyHost
+        ? prefetchedBlobUrls.get(getStaticStoryAudioUrl(nextSceneObj.id, 'storyteller')) ||
+          getStaticStoryAudioUrl(nextSceneObj.id, 'storyteller')
+        : resolvedUrlCache.get(`${nextSceneObj.id}:${style}`) ||
+          prefetchedBlobUrls.get(getStaticStoryAudioUrl(nextSceneObj.id, 'storyteller')) ||
+          getStaticStoryAudioUrl(nextSceneObj.id, 'storyteller');
     const preloader = preloadAudioRef.current;
-    if (preloader && preloader.src !== new URL(nextUrl, window.location.origin).href) {
-      preloader.src = nextUrl;
-      preloader.load();
-    }
+    if (!preloader || nextUrl.startsWith('blob:')) return;
+    try {
+      const abs = new URL(nextUrl, window.location.href).href;
+      if (preloader.src !== abs) {
+        preloader.src = nextUrl;
+        preloader.load();
+      }
+    } catch {}
   }, []);
 
-  useEffect(() => {
-    stopAudio();
-    const runId = playbackRunIdRef.current;
-    setSpokenWordIndex(-1);
-    setProgressPercent(0);
-    setAudioError(null);
-
-    if (!isPlaying || isSplashOpen) return;
-
-    const scene = CINEMA_SCENES[currentSceneIndex];
-    const words = scene.narration.split(/\s+/).filter(Boolean);
-    const totalWords = Math.max(1, words.length);
-
-    if (!isVoiceEnabled) {
-      runSilentReadingTimer(scene.narration, runId);
-      return;
-    }
-
-    const audio = audioRef.current;
-    if (!audio) {
-      runSilentReadingTimer(scene.narration, runId);
-      return;
-    }
-
-    const url = getStoryAudioUrl(scene.id, narratorStyle);
-    const absoluteUrl = new URL(url, window.location.origin).href;
-
-    setIsAudioLoading(true);
-    setIsTextFallbackActive(false);
-
-    audio.muted = false;
-    audio.volume = 1.0;
-    audio.playbackRate = speechSpeed;
-
-    audio.onwaiting = () => {
-      if (playbackRunIdRef.current !== runId) return;
-      setIsAudioLoading(true);
-    };
-
-    audio.onplaying = () => {
-      if (playbackRunIdRef.current !== runId) return;
-      setIsAudioLoading(false);
-      setIsSpeechSpeaking(true);
-      setIsTextFallbackActive(false);
-      setIsAutoplayBlocked(false);
-      setAudioError(null);
-      preloadNextScene(currentSceneIndex, narratorStyle);
-    };
-
-    audio.onpause = () => {
-      if (playbackRunIdRef.current !== runId) return;
-      if (!audio.ended) {
-        setIsSpeechSpeaking(false);
-      }
-    };
-
-    audio.ontimeupdate = () => {
-      if (playbackRunIdRef.current !== runId) return;
-      const dur = audio.duration;
-      if (!Number.isFinite(dur) || dur <= 0) return;
-      const ratio = Math.max(0, Math.min(1, audio.currentTime / dur));
-      const wordIdx = Math.min(totalWords - 1, Math.floor(ratio * totalWords));
-      setSpokenWordIndex(wordIdx);
-      setProgressPercent(ratio * 100);
-    };
-
-    audio.onended = () => {
-      if (playbackRunIdRef.current !== runId) return;
-      setIsSpeechSpeaking(false);
-      setIsAudioLoading(false);
-      setSpokenWordIndex(totalWords - 1);
-      setProgressPercent(100);
-      advanceTimerRef.current = setTimeout(() => {
-        if (playbackRunIdRef.current !== runId) return;
-        setCurrentSceneIndex((prev) => (prev + 1) % CINEMA_SCENES.length);
-      }, 650);
-    };
-
-    audio.onerror = async () => {
-      if (playbackRunIdRef.current !== runId) return;
-      let errMsg = 'Unable to load studio narration audio right now.';
-      try {
-        const probe = await fetch(url, { method: 'GET' });
-        if (!probe.ok) {
-          const data = (await probe.json().catch(() => null)) as { error?: string } | null;
-          if (data?.error) errMsg = data.error;
-        }
-      } catch {
-        errMsg = 'Offline — showing text reading mode.';
-      }
-      if (playbackRunIdRef.current !== runId) return;
-      setAudioError(errMsg);
-      runSilentReadingTimer(scene.narration, runId);
-    };
-
-    if (audio.src !== absoluteUrl) {
-      audio.src = url;
-      audio.load();
-    } else {
-      audio.currentTime = 0;
-    }
-
-    const playPromise = audio.play();
-    if (playPromise && typeof playPromise.catch === 'function') {
-      playPromise.catch((err: unknown) => {
-        if (playbackRunIdRef.current !== runId) return;
-        const name = (err as { name?: string })?.name;
-        if (name === 'NotAllowedError') {
-          setIsAudioLoading(false);
-          setIsSpeechSpeaking(false);
-          setIsAutoplayBlocked(true);
-          setAudioError('Tap anywhere to start studio narration with the theme song.');
-          setIsPlaying(false);
-        }
-      });
-    }
-
-    return () => {
+  /**
+   * Core playback starter. Safe to invoke SYNCHRONOUSLY inside click/tap handlers
+   * so iOS Safari, Android Chrome, and desktop browsers grant instant audio playback.
+   */
+  const launchScenePlayback = useCallback(
+    (
+      sceneIdx: number,
+      style: NarratorStyle,
+      options?: { forceRestart?: boolean; effectKey?: string }
+    ) => {
       stopAudio();
-    };
+      const runId = playbackRunIdRef.current;
+      if (options?.effectKey) {
+        handledEffectKeyRef.current = options.effectKey;
+      }
+
+      setSpokenWordIndex(-1);
+      setProgressPercent(0);
+      setAudioError(null);
+
+      const scene = CINEMA_SCENES[sceneIdx] || CINEMA_SCENES[0];
+      const words = scene.narration.split(/\s+/).filter(Boolean);
+      const totalWords = Math.max(1, words.length);
+
+      if (!isVoiceEnabledRef.current) {
+        runSilentReadingTimer(scene.narration, runId);
+        return;
+      }
+
+      const audio = audioRef.current;
+      if (!audio) {
+        if (!runBrowserSpeechFallback(scene, style, runId)) {
+          runSilentReadingTimer(scene.narration, runId);
+        }
+        return;
+      }
+
+      setIsAudioLoading(true);
+      setIsTextFallbackActive(false);
+
+      audio.muted = false;
+      audio.volume = 1.0;
+      audio.playbackRate = speechSpeedRef.current;
+
+      const staticStorytellerUrl = getStaticStoryAudioUrl(scene.id, 'storyteller');
+      let triedStaticFallback = false;
+
+      audio.onwaiting = () => {
+        if (playbackRunIdRef.current !== runId) return;
+        setIsAudioLoading(true);
+      };
+
+      audio.onplaying = () => {
+        if (playbackRunIdRef.current !== runId) return;
+        setIsAudioLoading(false);
+        setIsSpeechSpeaking(true);
+        setIsTextFallbackActive(false);
+        setIsAutoplayBlocked(false);
+        setAudioError(null);
+        preloadNextScene(sceneIdx, style);
+      };
+
+      audio.onpause = () => {
+        if (playbackRunIdRef.current !== runId) return;
+        if (!audio.ended) {
+          setIsSpeechSpeaking(false);
+        }
+      };
+
+      audio.ontimeupdate = () => {
+        if (playbackRunIdRef.current !== runId) return;
+        const dur = audio.duration;
+        if (!Number.isFinite(dur) || dur <= 0) return;
+        const ratio = Math.max(0, Math.min(1, audio.currentTime / dur));
+        const wordIdx = Math.min(totalWords - 1, Math.floor(ratio * totalWords));
+        setSpokenWordIndex(wordIdx);
+        setProgressPercent(ratio * 100);
+      };
+
+      audio.onended = () => {
+        if (playbackRunIdRef.current !== runId) return;
+        setIsSpeechSpeaking(false);
+        setIsAudioLoading(false);
+        setSpokenWordIndex(totalWords - 1);
+        setProgressPercent(100);
+        advanceTimerRef.current = setTimeout(() => {
+          if (playbackRunIdRef.current !== runId) return;
+          handledEffectKeyRef.current = '';
+          setCurrentSceneIndex((prev) => (prev + 1) % CINEMA_SCENES.length);
+        }, 260);
+      };
+
+      audio.onerror = () => {
+        if (playbackRunIdRef.current !== runId) return;
+        if (!triedStaticFallback) {
+          const staticAbs = new URL(staticStorytellerUrl, window.location.href).href;
+          if (audio.src !== staticAbs) {
+            triedStaticFallback = true;
+            audio.src = staticStorytellerUrl;
+            audio.load();
+            const retryPlay = audio.play();
+            if (retryPlay && typeof retryPlay.catch === 'function') {
+              retryPlay.catch((err: unknown) => {
+                if (playbackRunIdRef.current !== runId) return;
+                const name = (err as { name?: string })?.name;
+                if (name === 'NotAllowedError') {
+                  setIsAudioLoading(false);
+                  setIsSpeechSpeaking(false);
+                  setIsAutoplayBlocked(true);
+                  setAudioError('Tap anywhere to start studio narration with the theme song.');
+                  setIsPlaying(false);
+                }
+              });
+            }
+            return;
+          }
+        }
+        // Final audible fallback: browser SpeechSynthesis before silent text reading
+        if (!runBrowserSpeechFallback(scene, style, runId)) {
+          setAudioError('Showing text reading mode right now — tap Voice on to retry.');
+          runSilentReadingTimer(scene.narration, runId);
+        }
+      };
+
+      const startWithUrl = (chosenUrl: string) => {
+        if (playbackRunIdRef.current !== runId) return;
+        const instantUrl = prefetchedBlobUrls.get(chosenUrl) || chosenUrl;
+        const absUrl = instantUrl.startsWith('blob:')
+          ? instantUrl
+          : new URL(instantUrl, window.location.href).href;
+        if (audio.src !== absUrl) {
+          audio.src = instantUrl;
+          // Cached blob URLs decode in milliseconds; skip extra load() churn if already ready
+          if (!instantUrl.startsWith('blob:')) {
+            audio.load();
+          }
+        } else if (options?.forceRestart || audio.ended) {
+          try {
+            audio.currentTime = 0;
+          } catch {}
+        }
+        const playPromise = audio.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch((err: unknown) => {
+            if (playbackRunIdRef.current !== runId) return;
+            const name = (err as { name?: string })?.name;
+            if (name === 'NotAllowedError') {
+              setIsAudioLoading(false);
+              setIsSpeechSpeaking(false);
+              setIsAutoplayBlocked(true);
+              setAudioError('Tap anywhere to start studio narration with the theme song.');
+              setIsPlaying(false);
+            } else if (name === 'NotSupportedError') {
+              if (!triedStaticFallback && chosenUrl !== staticStorytellerUrl) {
+                triedStaticFallback = true;
+                startWithUrl(staticStorytellerUrl);
+              } else if (!runBrowserSpeechFallback(scene, style, runId)) {
+                setAudioError('Showing text reading mode right now — tap Voice on to retry.');
+                runSilentReadingTimer(scene.narration, runId);
+              }
+            }
+          });
+        }
+      };
+
+      const cachedResolved = resolvedUrlCache.get(`${scene.id}:${style}`);
+      if (style === 'storyteller' || detectedStaticOnlyHost) {
+        startWithUrl(staticStorytellerUrl);
+      } else if (cachedResolved) {
+        startWithUrl(cachedResolved);
+      } else {
+        startWithUrl(staticStorytellerUrl);
+        resolveStoryAudioUrl(scene.id, style)
+          .then((resolved) => {
+            if (
+              playbackRunIdRef.current !== runId ||
+              resolved === staticStorytellerUrl ||
+              !isPlayingRef.current
+            ) {
+              return;
+            }
+            startWithUrl(resolved);
+          })
+          .catch(() => {});
+      }
+    },
+    [stopAudio, runSilentReadingTimer, runBrowserSpeechFallback, preloadNextScene]
+  );
+
+  // Sync automatic scene advances, autoplay, and voice toggles
+  useEffect(() => {
+    const key = `${currentSceneIndex}:${narratorStyle}:${isVoiceEnabled}:${playbackAttempt}`;
+
+    if (!isPlaying) {
+      handledEffectKeyRef.current = '';
+      stopAudio();
+      return;
+    }
+
+    if (isSplashOpen && !hasStoryStartedRef.current) {
+      return;
+    }
+
+    // If a click/tap handler already launched this exact playback synchronously, do NOT interrupt it!
+    if (handledEffectKeyRef.current === key) {
+      return;
+    }
+
+    launchScenePlayback(currentSceneIndex, narratorStyle, {
+      forceRestart: false,
+      effectKey: key,
+    });
   }, [
     currentSceneIndex,
     isPlaying,
@@ -365,9 +737,8 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
     isVoiceEnabled,
     narratorStyle,
     isSplashOpen,
+    launchScenePlayback,
     stopAudio,
-    runSilentReadingTimer,
-    preloadNextScene,
   ]);
 
   const play = useCallback(
@@ -376,12 +747,23 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
       setAudioError(null);
       setIsAutoplayBlocked(false);
       setHasStoryStarted(true);
+      hasStoryStartedRef.current = true;
       setIsPlaying(true);
-      if (options?.forceRestart || isTextFallbackRef.current) {
-        setPlaybackAttempt((n) => n + 1);
+
+      const nextAttempt = options?.forceRestart || isTextFallbackRef.current
+        ? playbackAttempt + 1
+        : playbackAttempt;
+      if (nextAttempt !== playbackAttempt) {
+        setPlaybackAttempt(nextAttempt);
       }
+
+      const key = `${currentSceneIndexRef.current}:${narratorStyleRef.current}:${isVoiceEnabledRef.current}:${nextAttempt}`;
+      launchScenePlayback(currentSceneIndexRef.current, narratorStyleRef.current, {
+        forceRestart: Boolean(options?.forceRestart || isTextFallbackRef.current),
+        effectKey: key,
+      });
     },
-    [unlockSpeech]
+    [unlockSpeech, playbackAttempt, launchScenePlayback]
   );
 
   const retryVoice = useCallback(() => {
@@ -389,13 +771,23 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
     unlockSpeech();
     setAudioError(null);
     setIsAutoplayBlocked(false);
+    isVoiceEnabledRef.current = true;
     setIsVoiceEnabled(true);
     setHasStoryStarted(true);
+    hasStoryStartedRef.current = true;
     setIsPlaying(true);
-    setPlaybackAttempt((n) => n + 1);
-  }, [unlockSpeech]);
+
+    const nextAttempt = playbackAttempt + 1;
+    setPlaybackAttempt(nextAttempt);
+    const key = `${currentSceneIndexRef.current}:${narratorStyleRef.current}:true:${nextAttempt}`;
+    launchScenePlayback(currentSceneIndexRef.current, narratorStyleRef.current, {
+      forceRestart: true,
+      effectKey: key,
+    });
+  }, [unlockSpeech, playbackAttempt, launchScenePlayback]);
 
   const pause = useCallback(() => {
+    handledEffectKeyRef.current = '';
     stopAudio();
     setIsAutoplayBlocked(false);
     setIsPlaying(false);
@@ -405,10 +797,13 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
     setIsThemeSongActive(true);
     if (!hasStoryStartedRef.current) {
       setCurrentSceneIndex(0);
+      currentSceneIndexRef.current = 0;
       setHasStoryStarted(true);
       hasStoryStartedRef.current = true;
     }
-    setIsPlaying(true);
+    if (!isPlayingRef.current) {
+      setIsPlaying(true);
+    }
   }, []);
 
   const notifyThemeSongPaused = useCallback(() => {
@@ -427,31 +822,72 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
   const nextScene = useCallback(() => {
     sereneAudio.playClickSound();
     unlockSpeech();
-    stopAudio();
+    const nextIdx = (currentSceneIndexRef.current + 1) % CINEMA_SCENES.length;
+    currentSceneIndexRef.current = nextIdx;
     setHasStoryStarted(true);
+    hasStoryStartedRef.current = true;
     setIsPlaying(true);
-    setCurrentSceneIndex((prev) => (prev + 1) % CINEMA_SCENES.length);
-  }, [stopAudio, unlockSpeech]);
+    setCurrentSceneIndex(nextIdx);
+
+    const key = `${nextIdx}:${narratorStyleRef.current}:${isVoiceEnabledRef.current}:${playbackAttempt}`;
+    launchScenePlayback(nextIdx, narratorStyleRef.current, {
+      forceRestart: true,
+      effectKey: key,
+    });
+  }, [unlockSpeech, playbackAttempt, launchScenePlayback]);
 
   const prevScene = useCallback(() => {
     sereneAudio.playClickSound();
     unlockSpeech();
-    stopAudio();
+    const prevIdx =
+      (currentSceneIndexRef.current - 1 + CINEMA_SCENES.length) % CINEMA_SCENES.length;
+    currentSceneIndexRef.current = prevIdx;
     setHasStoryStarted(true);
+    hasStoryStartedRef.current = true;
     setIsPlaying(true);
-    setCurrentSceneIndex((prev) => (prev - 1 + CINEMA_SCENES.length) % CINEMA_SCENES.length);
-  }, [stopAudio, unlockSpeech]);
+    setCurrentSceneIndex(prevIdx);
+
+    const key = `${prevIdx}:${narratorStyleRef.current}:${isVoiceEnabledRef.current}:${playbackAttempt}`;
+    launchScenePlayback(prevIdx, narratorStyleRef.current, {
+      forceRestart: true,
+      effectKey: key,
+    });
+  }, [unlockSpeech, playbackAttempt, launchScenePlayback]);
 
   const goToScene = useCallback(
     (index: number) => {
       sereneAudio.playClickSound();
       unlockSpeech();
-      stopAudio();
+      const targetIdx = index % CINEMA_SCENES.length;
+      currentSceneIndexRef.current = targetIdx;
       setHasStoryStarted(true);
+      hasStoryStartedRef.current = true;
       setIsPlaying(true);
-      setCurrentSceneIndex(index % CINEMA_SCENES.length);
+      setCurrentSceneIndex(targetIdx);
+
+      const key = `${targetIdx}:${narratorStyleRef.current}:${isVoiceEnabledRef.current}:${playbackAttempt}`;
+      launchScenePlayback(targetIdx, narratorStyleRef.current, {
+        forceRestart: true,
+        effectKey: key,
+      });
     },
-    [stopAudio, unlockSpeech]
+    [unlockSpeech, playbackAttempt, launchScenePlayback]
+  );
+
+  const setNarratorStyle = useCallback(
+    (style: NarratorStyle) => {
+      narratorStyleRef.current = style;
+      setNarratorStyleState(style);
+      if (isPlayingRef.current) {
+        unlockSpeech();
+        const key = `${currentSceneIndexRef.current}:${style}:${isVoiceEnabledRef.current}:${playbackAttempt}`;
+        launchScenePlayback(currentSceneIndexRef.current, style, {
+          forceRestart: true,
+          effectKey: key,
+        });
+      }
+    },
+    [unlockSpeech, playbackAttempt, launchScenePlayback]
   );
 
   const toggleVoice = useCallback(() => {

@@ -5,8 +5,8 @@ import { useCinema } from './CinemaContext';
 
 export const THEME_SONG_TITLE = 'Habibi ﷺ — Official Theme';
 export const THEME_SONG_ARTIST = 'Maher Zain · Awakening Music';
-export const DEFAULT_THEME_VOLUME = 16;
-export const MAX_DUCKED_VOLUME = 12;
+export const DEFAULT_THEME_VOLUME = 48;
+export const MAX_DUCKED_VOLUME = 26;
 
 interface YTPlayerInstance {
   playVideo: () => void;
@@ -518,10 +518,14 @@ export const ThemeSongProvider: React.FC<ThemeSongProviderProps> = ({
     };
 
     const cleanup = () => {
+      window.removeEventListener('click', handleFirstInteraction, true);
+      window.removeEventListener('touchend', handleFirstInteraction, true);
       window.removeEventListener('pointerdown', handleFirstInteraction, true);
       window.removeEventListener('keydown', handleFirstInteraction, true);
     };
 
+    window.addEventListener('click', handleFirstInteraction, true);
+    window.addEventListener('touchend', handleFirstInteraction, true);
     window.addEventListener('pointerdown', handleFirstInteraction, true);
     window.addEventListener('keydown', handleFirstInteraction, true);
     return cleanup;

@@ -16,7 +16,7 @@ export interface VideoExportOptions {
   style: NarratorStyle;
   includeAmbientPad: boolean;
   customMusicFile?: File | null;
-  musicVolume?: number; // 0..1, defaults to 0.16 (ducked to 0.08 during speech)
+  musicVolume?: number; // 0..1, defaults to 0.34 (ducked to 0.16 during speech)
   signal?: AbortSignal;
   onProgress?: (progress: VideoExportProgress) => void;
 }
@@ -820,7 +820,7 @@ export async function exportAnimatedStoryVideo(
     style,
     includeAmbientPad,
     customMusicFile = null,
-    musicVolume = 0.16,
+    musicVolume = 0.34,
     signal,
     onProgress,
   } = options;
@@ -886,14 +886,32 @@ export async function exportAnimatedStoryVideo(
       label: `Preparing chapter ${i + 1} of ${CINEMA_SCENES.length} studio audio…`,
     });
 
-    const res = await fetch(`/api/story/audio/${scene.id}?style=${encodeURIComponent(style)}`);
-    if (!res.ok) {
-      const errBody = (await res.json().catch(() => null)) as { error?: string } | null;
-      throw new Error(
-        errBody?.error || `Could not load narration audio for chapter ${scene.id}.`
-      );
-    }
-    const arrayBuf = await res.arrayBuffer();
+    const fetchChapterAudioBytes = async (sceneId: number): Promise<ArrayBuffer> => {
+      const candidates = [
+        `/story-audio/scene-${sceneId}-${encodeURIComponent(style)}.mp3`,
+        `/api/story/audio/${sceneId}?style=${encodeURIComponent(style)}`,
+        `/story-audio/scene-${sceneId}-storyteller.mp3`,
+      ];
+      let lastErrMsg = `Could not load narration audio for chapter ${sceneId}.`;
+      for (const candidateUrl of candidates) {
+        try {
+          const r = await fetch(candidateUrl);
+          const ct = (r.headers.get('content-type') || '').toLowerCase();
+          if (r.ok && !ct.includes('text/html')) {
+            const buf = await r.arrayBuffer();
+            if (buf.byteLength > 1000) return buf;
+          } else if (!r.ok && candidateUrl.startsWith('/api/')) {
+            const errBody = (await r.json().catch(() => null)) as { error?: string } | null;
+            if (errBody?.error) lastErrMsg = errBody.error;
+          }
+        } catch {
+          // Try next candidate
+        }
+      }
+      throw new Error(lastErrMsg);
+    };
+
+    const arrayBuf = await fetchChapterAudioBytes(scene.id);
     const decoded = await decodeCtx.decodeAudioData(arrayBuf.slice(0));
     sceneBuffers.push(decoded);
   }
@@ -914,17 +932,17 @@ export async function exportAnimatedStoryVideo(
 
   if (signal?.aborted) throw new Error('Export cancelled.');
 
-  // Compute exact chapter timeline (intro + 8 chapters + outro)
-  const INTRO_SEC = 2.8;
-  const SCENE_GAP_SEC = 0.7;
-  const OUTRO_SEC = 3.0;
+  // Compute exact chapter timeline (brisk intro + 8 chapters + outro)
+  const INTRO_SEC = 1.9;
+  const SCENE_GAP_SEC = 0.32;
+  const OUTRO_SEC = 2.2;
 
   const timeline: TimelineEntry[] = [];
   let cursor = INTRO_SEC;
   for (let i = 0; i < CINEMA_SCENES.length; i++) {
     const dur = sceneBuffers[i].duration;
     const start = cursor;
-    const audioStart = start + 0.22;
+    const audioStart = start + 0.12;
     const audioEnd = audioStart + dur;
     const end = audioEnd + SCENE_GAP_SEC;
     timeline.push({ sceneIdx: i, start, audioStart, audioEnd, end });
@@ -1265,7 +1283,7 @@ export async function exportAnimatedStoryVideo(
 
       ctx.fillStyle = '#fce09b';
       ctx.font = '700 28px system-ui, -apple-system, sans-serif';
-      ctx.fillText('habibiweb.netlify.app', W / 2, H / 2 + 72);
+      ctx.fillText('muslimhabibi.netlify.app', W / 2, H / 2 + 72);
 
       ctx.fillStyle = '#b7cfc2';
       ctx.font = '500 20px system-ui, -apple-system, sans-serif';

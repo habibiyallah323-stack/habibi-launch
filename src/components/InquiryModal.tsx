@@ -32,6 +32,9 @@ import {
   subscribeToInquiries,
   updateInquiryStatusInFirestore,
   deleteInquiryFromFirestore,
+  subscribeToAuthState,
+  signInWithGooglePopup,
+  isOwnerAdmin,
   OFFICIAL_INQUIRIES_EMAIL,
   InquiryRecord,
 } from '../lib/firebase';
@@ -84,20 +87,51 @@ export const InquiryModal: React.FC<InquiryModalProps> = ({
     { id: 'Spiritual & Community', label: 'Community Reflection', icon: HeartHandshake },
   ];
 
-  // Subscribe to real-time inquiries when modal is open
+  const [isOwnerSignedIn, setIsOwnerSignedIn] = useState(false);
+  const [ownerAuthError, setOwnerAuthError] = useState('');
+
+  // Track owner admin Google sign-in and subscribe to private inquiries only when authorized
   useEffect(() => {
     if (!isOpen) return;
 
-    const unsubscribe = subscribeToInquiries((list) => {
-      setInquiries(list);
+    let unsubInquiries: (() => void) | null = null;
+    const unsubAuth = subscribeToAuthState((user) => {
+      const authorized = isOwnerAdmin(user);
+      setIsOwnerSignedIn(authorized);
+      if (unsubInquiries) {
+        unsubInquiries();
+        unsubInquiries = null;
+      }
+      if (authorized) {
+        unsubInquiries = subscribeToInquiries((list) => {
+          setInquiries(list);
+        });
+      } else {
+        setInquiries([]);
+      }
     });
 
     return () => {
-      if (typeof unsubscribe === 'function') {
-        unsubscribe();
-      }
+      unsubAuth();
+      if (unsubInquiries) unsubInquiries();
     };
   }, [isOpen]);
+
+  const handleOwnerSignIn = async () => {
+    setOwnerAuthError('');
+    try {
+      const user = await signInWithGooglePopup();
+      if (!isOwnerAdmin(user)) {
+        setOwnerAuthError('This inbox is restricted to the verified Muslim Habibi owner account.');
+      }
+    } catch (err) {
+      setOwnerAuthError(
+        err instanceof Error && err.message.includes('popup-closed')
+          ? 'Sign-in window was closed.'
+          : 'Could not verify owner Google account. Please try again.'
+      );
+    }
+  };
 
   // Sync initial tab when opening
   useEffect(() => {
@@ -605,7 +639,25 @@ export const InquiryModal: React.FC<InquiryModalProps> = ({
 
             {/* List & Detail Split View */}
             <div className="flex-1 overflow-y-auto space-y-2.5 pr-1 max-h-[50vh]">
-              {filteredInquiries.length === 0 ? (
+              {!isOwnerSignedIn ? (
+                <div className="text-center py-10 px-4 space-y-3 bg-[#0a1a13] rounded-2xl border border-[#193d2c]">
+                  <ShieldCheck className="w-10 h-10 text-[#dfb15b] mx-auto" />
+                  <p className="text-sm font-bold text-[#f5f8f6]">Private Owner Inbox</p>
+                  <p className="text-xs text-[#9cb5a8] max-w-sm mx-auto">
+                    Submitted inquiries are protected in our database. Sign in with the verified owner Google account to read and manage messages.
+                  </p>
+                  {ownerAuthError && (
+                    <p className="text-xs text-rose-300">{ownerAuthError}</p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleOwnerSignIn}
+                    className="mx-auto px-4 py-2 rounded-xl bg-gradient-to-r from-[#dfb15b] to-[#d4af37] text-[#08120e] font-bold text-xs cursor-pointer"
+                  >
+                    Sign In with Google (Owner)
+                  </button>
+                </div>
+              ) : filteredInquiries.length === 0 ? (
                 <div className="text-center py-12 space-y-3 bg-[#0a1a13] rounded-2xl border border-[#193d2c]">
                   <Inbox className="w-10 h-10 text-[#4c6e5f] mx-auto" />
                   <p className="text-sm font-semibold text-[#8fa89b]">No Inquiries Found</p>

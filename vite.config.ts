@@ -62,7 +62,7 @@ export default defineConfig(({ command }) => {
             '**/assets/aistudio/image_6282fe1f.png',
           ],
           navigateFallback: isBuild ? '/index.html' : undefined,
-          navigateFallbackDenylist: isBuild ? [/^\/api\//] : undefined,
+          navigateFallbackDenylist: isBuild ? [/^\/api\//, /^\/story-audio\//] : undefined,
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/api\.aladhan\.com\/.*/i,

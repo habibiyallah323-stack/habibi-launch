@@ -25,13 +25,13 @@ export const CINEMA_SCENES: CinemaScene[] = [
   },
   {
     id: 2,
-    title: 'Aliyah Memories: Learn Quranic Pronunciation',
-    arabicTitle: 'ذكريات عالية • تلاوة وتجويد القرآن',
-    subtitle: 'Listen to world-renowned reciters and master every verse at your own pace',
+    title: 'Aliyah Memorize: Live Ayah Highlighting',
+    arabicTitle: 'تعلّم وحفظ عالية • تمييز الآيات الصحيحة والخاطئة',
+    subtitle: 'Recite aloud and see correct and wrong ayahs highlighted as you learn',
     narration:
-      'In Aliyah Memories, learning the Quran becomes a cherished journey you can carry everywhere. Practice every letter and verse clearly by listening to beloved reciters from around the world—including Mishary Rashid Alafasy, Abdul Rahman Al-Sudais, Maher Al-Muaiqly, Saad Al-Ghamdi, and Abdul Basit Abdus Samad—teaching yourself pure pronunciation, Tajweed rhythm, and heartfelt reflection one ayah at a time.',
+      'In Aliyah Memorize, reciting and memorizing the Quran becomes clear and effortless. As you recite aloud, Aliyah Memorize highlights both correct and wrong ayahs in real time—so you instantly spot mistakes, refine your pronunciation alongside renowned reciters, and build confident memorization one ayah at a time.',
     icon: '🎧',
-    badge: 'ALIYAH MEMORIES',
+    badge: 'ALIYAH MEMORIZE',
     lightTone: 'from-[#dfb15b]/18 via-[#1b4332]/20 to-transparent',
   },
   {
@@ -91,11 +91,11 @@ export const CINEMA_SCENES: CinemaScene[] = [
   },
   {
     id: 8,
-    title: 'Your Personal Key for One Free Month',
+    title: 'Your Free 1-Month Code at muslimhabibi.netlify.app',
     arabicTitle: 'شهر مجاني بكود خاص لحسابك',
-    subtitle: 'One distinct code locked to your signed-in account',
+    subtitle: 'Sign in with Google at muslimhabibi.netlify.app for one protected code',
     narration:
-      'And before our story pauses, here is a gift kept especially for you. Sign in once inside Muslim Habibi, and your account unlocks its own unique code—permanently tied to your profile—granting one full free month of premium sanctuary access across both the Web App and the Android APK.',
+      'And before our story pauses, here is a gift kept especially for you. Visit muslimhabibi.netlify.app and sign in with Google to receive your own unique one-month free access code—protected in our secure database so every account gets one exclusive code with no repeats, across both the Web App and Google Play.',
     icon: '🌙',
     badge: '1-MONTH FREE PASS',
     lightTone: 'from-[#dfb15b]/20 via-[#1b4332]/20 to-transparent',

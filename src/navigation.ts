@@ -9,6 +9,8 @@ import moroccanZellijArchImg from './assets/images/moroccan_zellij_arch_hero_178
 
 export const LIVE_APP_URL = 'https://habibiweb.netlify.app/';
 export const LIVE_APP_DISPLAY = 'habibiweb.netlify.app';
+export const FREE_CODE_SITE_URL = 'https://muslimhabibi.netlify.app/';
+export const FREE_CODE_SITE_DISPLAY = 'muslimhabibi.netlify.app';
 export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.habibisanctuary.app';
 export const THEME_SONG_VIDEO_ID = 'Y5yybEnl7ro';
 export const THEME_SONG_YOUTUBE_URL = `https://youtu.be/${THEME_SONG_VIDEO_ID}`;

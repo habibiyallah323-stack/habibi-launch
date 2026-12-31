@@ -47,6 +47,11 @@ import {
   updateInquiryStatusInFirestore,
   deleteInquiryFromFirestore,
   subscribeToSiteVisits,
+  subscribeToAuthState,
+  signInWithGooglePopup,
+  isOwnerAdmin,
+  LIVE_SITE_URL,
+  OWNER_ADMIN_EMAIL,
 } from '../lib/firebase';
 import { getLocalVipRegistry } from '../utils/vipPass';
 import { MUSLIM_HABIBI_APP_ICON, GENERAL_MOSQUE_BG } from '../navigation';
@@ -242,6 +247,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [inquiryStatusFilter, setInquiryStatusFilter] = useState<
     'all' | 'pending' | 'reviewed' | 'replied' | 'archived'
   >('all');
+  const [isFirebaseOwner, setIsFirebaseOwner] = useState(false);
+  const [firebaseOwnerErr, setFirebaseOwnerErr] = useState('');
 
   // APK & AAB Upload state
   const [apkVersion, setApkVersion] = useState('1.0.0');
@@ -338,10 +345,24 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   }, [session?.token, onSessionChange]);
 
   useEffect(() => {
+    const unsubAuth = subscribeToAuthState((user) => {
+      setIsFirebaseOwner(isOwnerAdmin(user));
+    });
+    return () => unsubAuth();
+  }, []);
+
+  useEffect(() => {
     if (!session?.token) return;
 
     fetchServerVisits();
     onReleasesChanged();
+
+    if (!isFirebaseOwner) {
+      setFirestoreVips([]);
+      setInquiries([]);
+      setFirestoreVisits([]);
+      return;
+    }
 
     const unsubVip = subscribeToVipSubscribers((records) => {
       setFirestoreVips(records);
@@ -358,7 +379,23 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       unsubInq();
       unsubVisits();
     };
-  }, [session?.token, fetchServerVisits, onReleasesChanged]);
+  }, [session?.token, isFirebaseOwner, fetchServerVisits, onReleasesChanged]);
+
+  const handleConnectFirebaseOwner = async () => {
+    setFirebaseOwnerErr('');
+    try {
+      const user = await signInWithGooglePopup();
+      if (!isOwnerAdmin(user)) {
+        setFirebaseOwnerErr(`Please sign in with ${OWNER_ADMIN_EMAIL} to unlock live database access.`);
+      }
+    } catch (err) {
+      setFirebaseOwnerErr(
+        err instanceof Error && err.message.includes('popup-closed')
+          ? 'Google sign-in window was closed.'
+          : 'Could not connect owner Google account right now.'
+      );
+    }
+  };
 
   const mergedVips = useMemo(() => {
     const map = new Map<string, VipSubscriberRecord>();
@@ -380,7 +417,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           durationDays: 30,
           createdAt: new Date(localPass.issuedAt || Date.now()),
           platform: 'web-and-android-apk',
-          appUrl: 'https://habibiweb.netlify.app/',
+          appUrl: LIVE_SITE_URL,
         });
       }
     });
@@ -1390,6 +1427,31 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               );
             })}
           </div>
+
+          {/* Owner Google Auth Banner for Protected Firestore Live Sync */}
+          {!isFirebaseOwner && (
+            <div className="p-4 rounded-2xl bg-[#10261d] border border-[#dfb15b]/45 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-0.5 text-xs">
+                <div className="font-bold text-[#fce09b] flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>Protected Database Sync</span>
+                </div>
+                <p className="text-[#cde0d6]">
+                  Connect with owner Google account (<span className="font-mono">{OWNER_ADMIN_EMAIL}</span>) to unlock live VIP passes, inquiries, and visitor records.
+                </p>
+                {firebaseOwnerErr && (
+                  <p className="text-rose-300 pt-0.5">{firebaseOwnerErr}</p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={handleConnectFirebaseOwner}
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-gradient-to-r from-[#dfb15b] to-[#d4af37] text-[#08120e] font-bold text-xs whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Sign In with Google
+              </button>
+            </div>
+          )}
 
           {/* PAGE 1: OVERVIEW & ENHANCED STATISTICS */}
           {activePage === 'overview' && (

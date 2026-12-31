@@ -518,6 +518,332 @@ export const Sanctuary3DScene: React.FC<Sanctuary3DSceneProps> = ({ className = 
     secondaryCrescentB.rotation.set(-0.22, -0.5, -0.18);
     scene.add(secondaryCrescentB);
 
+    // 2b. Stepped 3D Marble & Emerald Courtyard Plinth + Sculpted 3D Sanctuary Characters
+    const terraceMaterials: THREE.Material[] = [];
+    const registerMat = <T extends THREE.Material>(m: T): T => {
+      terraceMaterials.push(m);
+      return m;
+    };
+
+    const marbleCourtyardMat = registerMat(
+      new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#234c3b'),
+        metalness: 0.14,
+        roughness: 0.42,
+        emissive: new THREE.Color('#072116'),
+        emissiveIntensity: 0.25,
+      })
+    );
+    const terraceLowerGeo = registerGeo(new THREE.CylinderGeometry(3.45, 3.62, 0.22, isLowPower ? 24 : 40));
+    const terraceLower = new THREE.Mesh(terraceLowerGeo, architecturalStoneMat);
+    terraceLower.position.set(0, -2.66, -0.3);
+    sanctuaryGroup.add(terraceLower);
+
+    const terraceUpperGeo = registerGeo(new THREE.CylinderGeometry(3.05, 3.16, 0.14, isLowPower ? 24 : 40));
+    const terraceUpper = new THREE.Mesh(terraceUpperGeo, marbleCourtyardMat);
+    terraceUpper.position.set(0, -2.49, -0.3);
+    sanctuaryGroup.add(terraceUpper);
+
+    const terraceGoldRimGeo = registerGeo(new THREE.TorusGeometry(3.08, 0.025, 10, isLowPower ? 28 : 56));
+    const terraceGoldRim = new THREE.Mesh(terraceGoldRimGeo, brushedGoldMat);
+    terraceGoldRim.rotation.x = Math.PI / 2;
+    terraceGoldRim.position.set(0, -2.43, -0.3);
+    sanctuaryGroup.add(terraceGoldRim);
+
+    const terraceGroundY = -2.42;
+
+    // Shared geometries for sculpted 3D courtyard figures (bottom-center pivoted at y = 0!)
+    const robeProfile = [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(0.24, 0.0),
+      new THREE.Vector2(0.21, 0.26),
+      new THREE.Vector2(0.15, 0.62),
+      new THREE.Vector2(0.17, 0.88),
+      new THREE.Vector2(0.12, 1.0),
+      new THREE.Vector2(0.06, 1.05),
+      new THREE.Vector2(0.0, 1.05),
+    ];
+    const figRobeGeo = registerGeo(new THREE.LatheGeometry(robeProfile, isLowPower ? 12 : 20));
+    const figHeadGeo = registerGeo(new THREE.SphereGeometry(0.125, isLowPower ? 12 : 18, isLowPower ? 10 : 14));
+    const figKufiGeo = registerGeo(new THREE.CylinderGeometry(0.115, 0.122, 0.075, isLowPower ? 12 : 18));
+    const figHijabGeo = registerGeo(new THREE.SphereGeometry(0.145, isLowPower ? 12 : 18, isLowPower ? 10 : 14));
+    const figSashGeo = registerGeo(new THREE.TorusGeometry(0.135, 0.024, 8, 18));
+    const figLanternGeo = registerGeo(new THREE.OctahedronGeometry(0.065, 0));
+    const figLanternCapGeo = registerGeo(new THREE.ConeGeometry(0.065, 0.055, 6));
+    const figArmGeo = registerGeo(new THREE.CapsuleGeometry(0.042, 0.22, 4, 8));
+    const figShadowGeo = registerGeo(new THREE.CircleGeometry(0.28, 16));
+    const figShadowMat = registerMat(
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color('#000000'),
+        transparent: true,
+        opacity: 0.34,
+        depthWrite: false,
+      })
+    );
+    const skinMatWarm = registerMat(
+      new THREE.MeshStandardMaterial({ color: new THREE.Color('#d29a72'), roughness: 0.72, metalness: 0.04 })
+    );
+    const skinMatDeep = registerMat(
+      new THREE.MeshStandardMaterial({ color: new THREE.Color('#9c6846'), roughness: 0.74, metalness: 0.04 })
+    );
+
+    interface AnimatedFigure3D {
+      group: THREE.Group;
+      baseY: number;
+      baseRotY: number;
+      phase: number;
+      lanternSprite?: THREE.Sprite;
+    }
+    const courtyardFigures: AnimatedFigure3D[] = [];
+
+    const buildSanctuaryFigure = (cfg: {
+      x: number;
+      z: number;
+      scale: number;
+      rotY: number;
+      robeColor: string;
+      trimColor: string;
+      headwear: 'kufi' | 'hijab';
+      headwearColor: string;
+      skin: 'warm' | 'deep';
+      hasLantern?: boolean;
+      phase: number;
+    }): AnimatedFigure3D => {
+      const fig = new THREE.Group();
+      fig.position.set(cfg.x, terraceGroundY, cfg.z);
+      fig.rotation.y = cfg.rotY;
+      fig.scale.setScalar(cfg.scale);
+
+      const robeMat = registerMat(
+        new THREE.MeshStandardMaterial({
+          color: new THREE.Color(cfg.robeColor),
+          roughness: 0.78,
+          metalness: 0.06,
+        })
+      );
+      const trimMat = registerMat(
+        new THREE.MeshStandardMaterial({
+          color: new THREE.Color(cfg.trimColor),
+          roughness: 0.28,
+          metalness: 0.72,
+        })
+      );
+      const headwearMat = registerMat(
+        new THREE.MeshStandardMaterial({
+          color: new THREE.Color(cfg.headwearColor),
+          roughness: 0.7,
+          metalness: 0.08,
+        })
+      );
+
+      // Ground contact shadow
+      const sh = new THREE.Mesh(figShadowGeo, figShadowMat);
+      sh.rotation.x = -Math.PI / 2;
+      sh.position.y = 0.012;
+      fig.add(sh);
+
+      // Sculpted LatheGeometry robe body
+      const robe = new THREE.Mesh(figRobeGeo, robeMat);
+      fig.add(robe);
+
+      // Metallic gold collar/shoulder trim sash
+      const sash = new THREE.Mesh(figSashGeo, trimMat);
+      sash.rotation.x = Math.PI / 2;
+      sash.position.y = 0.96;
+      fig.add(sash);
+
+      // Head
+      const head = new THREE.Mesh(figHeadGeo, cfg.skin === 'warm' ? skinMatWarm : skinMatDeep);
+      head.position.set(0, 1.16, 0);
+      fig.add(head);
+
+      // Modest headwear (kufi OR sculpted draped hijab)
+      if (cfg.headwear === 'kufi') {
+        const kufi = new THREE.Mesh(figKufiGeo, headwearMat);
+        kufi.position.set(0, 1.25, 0);
+        fig.add(kufi);
+      } else {
+        const hijab = new THREE.Mesh(figHijabGeo, headwearMat);
+        hijab.scale.set(1.06, 1.12, 1.12);
+        hijab.position.set(0, 1.17, -0.025);
+        fig.add(hijab);
+        const drape = new THREE.Mesh(figArmGeo, headwearMat);
+        drape.scale.set(1.65, 0.9, 1.1);
+        drape.position.set(0, 0.99, -0.06);
+        fig.add(drape);
+      }
+
+      // Arms
+      const leftArm = new THREE.Mesh(figArmGeo, robeMat);
+      leftArm.position.set(-0.2, 0.84, 0.02);
+      leftArm.rotation.z = 0.22;
+      fig.add(leftArm);
+
+      const rightArm = new THREE.Mesh(figArmGeo, robeMat);
+      rightArm.position.set(0.2, 0.86, cfg.hasLantern ? 0.14 : 0.02);
+      rightArm.rotation.x = cfg.hasLantern ? -0.95 : 0;
+      rightArm.rotation.z = cfg.hasLantern ? -0.1 : -0.22;
+      fig.add(rightArm);
+
+      let lanternSprite: THREE.Sprite | undefined;
+      if (cfg.hasLantern) {
+        const lg = new THREE.Group();
+        lg.position.set(0.23, 0.86, 0.34);
+        const glass = new THREE.Mesh(figLanternGeo, jewelGlowMat);
+        const cap = new THREE.Mesh(figLanternCapGeo, brushedGoldMat);
+        cap.position.y = 0.07;
+        lg.add(glass, cap);
+        const lSpriteMat = registerMat(
+          new THREE.SpriteMaterial({
+            map: glowSpriteTex,
+            color: new THREE.Color('#fce09b'),
+            transparent: true,
+            opacity: 0.72,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+          })
+        );
+        lanternSprite = new THREE.Sprite(lSpriteMat);
+        lanternSprite.scale.set(0.55, 0.55, 1);
+        lg.add(lanternSprite);
+        fig.add(lg);
+      }
+
+      sanctuaryGroup.add(fig);
+      return { group: fig, baseY: terraceGroundY, baseRotY: cfg.rotY, phase: cfg.phase, lanternSprite };
+    };
+
+    // 4 harmonious stylized 3D believers welcoming visitors on the sanctuary terrace
+    courtyardFigures.push(
+      buildSanctuaryFigure({
+        x: -1.35,
+        z: 0.58,
+        scale: 1.04,
+        rotY: 0.52,
+        robeColor: '#f2ead6',
+        trimColor: '#e5bd67',
+        headwear: 'kufi',
+        headwearColor: '#faf6ec',
+        skin: 'warm',
+        hasLantern: true,
+        phase: 0.0,
+      }),
+      buildSanctuaryFigure({
+        x: -0.68,
+        z: 0.96,
+        scale: 0.68,
+        rotY: 0.35,
+        robeColor: '#1f7a62',
+        trimColor: '#fce09b',
+        headwear: 'kufi',
+        headwearColor: '#fce09b',
+        skin: 'warm',
+        phase: 1.4,
+      }),
+      buildSanctuaryFigure({
+        x: 1.32,
+        z: 0.52,
+        scale: 0.98,
+        rotY: -0.48,
+        robeColor: '#185442',
+        trimColor: '#e5bd67',
+        headwear: 'hijab',
+        headwearColor: '#c9888c',
+        skin: 'warm',
+        phase: 2.3,
+      }),
+      buildSanctuaryFigure({
+        x: 0.72,
+        z: -0.35,
+        scale: 1.0,
+        rotY: -0.25,
+        robeColor: '#21445c',
+        trimColor: '#e5bd67',
+        headwear: 'kufi',
+        headwearColor: '#ede6d6',
+        skin: 'deep',
+        hasLantern: true,
+        phase: 3.6,
+      })
+    );
+
+    // 2 sculpted 3D brass courtyard pedestal lanterns flanking the terrace
+    const pedPostGeo = registerGeo(new THREE.CylinderGeometry(0.055, 0.095, 1.35, 12));
+    const pedBaseGeo = registerGeo(new THREE.CylinderGeometry(0.18, 0.22, 0.14, 12));
+    [-2.18, 2.18].forEach((lx) => {
+      const ped = new THREE.Group();
+      ped.position.set(lx, terraceGroundY, 0.95);
+      const base = new THREE.Mesh(pedBaseGeo, darkBronzeMat);
+      base.position.y = 0.07;
+      const post = new THREE.Mesh(pedPostGeo, darkBronzeMat);
+      post.position.y = 0.78;
+      const bulb = new THREE.Mesh(figLanternGeo, jewelGlowMat);
+      bulb.scale.setScalar(1.45);
+      bulb.position.y = 1.54;
+      const cap = new THREE.Mesh(figLanternCapGeo, brushedGoldMat);
+      cap.scale.setScalar(1.65);
+      cap.position.y = 1.66;
+      const glowSpMat = registerMat(
+        new THREE.SpriteMaterial({
+          map: glowSpriteTex,
+          color: new THREE.Color('#ffd980'),
+          transparent: true,
+          opacity: 0.65,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      const glowSp = new THREE.Sprite(glowSpMat);
+      glowSp.scale.set(1.15, 1.15, 1);
+      glowSp.position.y = 1.54;
+      ped.add(base, post, bulb, cap, glowSp);
+      sanctuaryGroup.add(ped);
+    });
+
+    // 4 graceful gliding 3D doves orbiting gently around the archway!
+    const doveBodyGeo = registerGeo(new THREE.ConeGeometry(0.055, 0.22, 6));
+    doveBodyGeo.rotateX(Math.PI / 2);
+    const doveWingGeo = registerGeo(new THREE.BoxGeometry(0.24, 0.014, 0.085));
+    const doveMat = registerMat(
+      new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#faf6eb'),
+        roughness: 0.55,
+        metalness: 0.08,
+        emissive: new THREE.Color('#5a4b2c'),
+        emissiveIntensity: 0.28,
+      })
+    );
+    const doves: Array<{
+      group: THREE.Group;
+      wingL: THREE.Mesh;
+      wingR: THREE.Mesh;
+      radiusX: number;
+      radiusZ: number;
+      baseY: number;
+      speed: number;
+      phase: number;
+    }> = [];
+    for (let d = 0; d < 4; d++) {
+      const dg = new THREE.Group();
+      const body = new THREE.Mesh(doveBodyGeo, doveMat);
+      const wingL = new THREE.Mesh(doveWingGeo, doveMat);
+      wingL.position.set(-0.12, 0.01, 0);
+      const wingR = new THREE.Mesh(doveWingGeo, doveMat);
+      wingR.position.set(0.12, 0.01, 0);
+      dg.add(body, wingL, wingR);
+      sanctuaryGroup.add(dg);
+      doves.push({
+        group: dg,
+        wingL,
+        wingR,
+        radiusX: 2.3 + (d % 2) * 0.75,
+        radiusZ: 1.4 + d * 0.25,
+        baseY: 1.85 + d * 0.32,
+        speed: 0.34 + d * 0.05,
+        phase: (d / 4) * Math.PI * 2,
+      });
+    }
+
     // 3. Instanced Floating 8-Pointed Golden Stars (tuned for low-end mobile)
     const starCount = isLowPower ? 14 : 28;
     const starInstGeo = registerGeo(createEightPointStarGeo(0.14, 0.03));
@@ -686,6 +1012,30 @@ export const Sanctuary3DScene: React.FC<Sanctuary3DSceneProps> = ({ className = 
 
       goldHalo.material.opacity = 0.28 + Math.sin(elapsed * 1.1) * 0.05;
 
+      // Subtle living breathing & lantern sway on 3D courtyard figures
+      for (let i = 0; i < courtyardFigures.length; i++) {
+        const cf = courtyardFigures[i];
+        cf.group.position.y = cf.baseY + Math.sin(elapsed * 1.5 + cf.phase) * 0.018;
+        cf.group.rotation.y = cf.baseRotY + Math.sin(elapsed * 0.6 + cf.phase) * 0.08;
+        if (cf.lanternSprite) {
+          cf.lanternSprite.material.opacity = 0.62 + Math.sin(elapsed * 3.4 + cf.phase) * 0.14;
+        }
+      }
+
+      // Graceful gliding 3D doves orbiting gently around the mosque archway
+      for (let d = 0; d < doves.length; d++) {
+        const dv = doves[d];
+        const ang = elapsed * dv.speed + dv.phase;
+        const nx = Math.cos(ang) * dv.radiusX;
+        const nz = Math.sin(ang) * dv.radiusZ - 0.5;
+        const ny = dv.baseY + Math.sin(elapsed * 1.4 + dv.phase) * 0.24;
+        dv.group.position.set(nx, ny, nz);
+        dv.group.rotation.y = -ang;
+        const flap = Math.sin(elapsed * 6.5 + dv.phase * 2) * 0.45;
+        dv.wingL.rotation.z = flap;
+        dv.wingR.rotation.z = -flap;
+      }
+
       renderer.render(scene, camera);
     };
 
@@ -750,6 +1100,7 @@ export const Sanctuary3DScene: React.FC<Sanctuary3DSceneProps> = ({ className = 
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('resize', onResize);
       geometries.forEach((g) => g.dispose());
+      terraceMaterials.forEach((m) => m.dispose());
       brushedGoldMat.dispose();
       champagneTrimMat.dispose();
       darkBronzeMat.dispose();
