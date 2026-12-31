@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
+import { spawn } from 'child_process';
 import fs from 'fs';
 import http from 'http';
 import path from 'path';
@@ -14,12 +15,14 @@ const PORT = Number(process.env.PORT) || 3000;
 const DATA_DIR = path.resolve(process.cwd(), '.data');
 const UPLOAD_DIR = path.resolve(DATA_DIR, 'releases');
 const STORY_AUDIO_DIR = path.resolve(DATA_DIR, 'story-audio');
+const VIDEO_REMUX_DIR = path.resolve(DATA_DIR, 'video-remux');
 const AUTH_FILE = path.resolve(DATA_DIR, 'admin-auth.json');
 const RELEASES_FILE = path.resolve(DATA_DIR, 'releases-meta.json');
 const VISITS_FILE = path.resolve(DATA_DIR, 'visits-meta.json');
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 fs.mkdirSync(STORY_AUDIO_DIR, { recursive: true });
+fs.mkdirSync(VIDEO_REMUX_DIR, { recursive: true });
 
 // Audio TTS requires v1beta; single module-scope client reused across requests
 const audioAi =
@@ -51,6 +54,9 @@ const STORY_VOICE_PROFILES: Record<NarratorStyle, { voice: string; style: string
 };
 
 const inFlightStoryAudio = new Map<string, Promise<Buffer>>();
+const PRIMARY_TTS_MODEL = 'gemini-3.8-flash-lite-tts';
+const FALLBACK_TTS_MODEL = 'gemini-3.8-flash-tts';
+let primaryTtsCooldownUntil = 0;
 
 function safeInsideStoryAudioDir(targetPath: string): string | null {
   const resolved = path.resolve(targetPath);
@@ -64,7 +70,16 @@ function isNarratorStyle(raw: unknown): raw is NarratorStyle {
   return raw === 'storyteller' || raw === 'warm-guide' || raw === 'scholar';
 }
 
-async function generateStoryAudioWav(
+function isRetryableTtsError(err: unknown): boolean {
+  const e = err as { status?: number; statusCode?: number; message?: string };
+  const code = e?.status || e?.statusCode;
+  if (code === 429 || code === 503) return true;
+  const msg = String(e?.message || '').toUpperCase();
+  return msg.includes('RESOURCE_EXHAUSTED') || msg.includes('QUOTA') || msg.includes('RATE LIMIT');
+}
+
+async function synthesizeWithTtsModel(
+  model: string,
   sceneId: number,
   text: string,
   styleKey: NarratorStyle
@@ -77,7 +92,7 @@ async function generateStoryAudioWav(
 
   const profile = STORY_VOICE_PROFILES[styleKey];
   const interaction = await audioAi.interactions.create({
-    model: 'gemini-3.8-flash-lite-tts',
+    model,
     input: [
       {
         type: 'text',
@@ -110,6 +125,38 @@ async function generateStoryAudioWav(
   }
 
   return Buffer.from(audio.data, 'base64');
+}
+
+async function generateStoryAudioWav(
+  sceneId: number,
+  text: string,
+  styleKey: NarratorStyle
+): Promise<Buffer> {
+  const tryPrimary = Date.now() >= primaryTtsCooldownUntil;
+  const models = tryPrimary
+    ? [PRIMARY_TTS_MODEL, FALLBACK_TTS_MODEL]
+    : [FALLBACK_TTS_MODEL, PRIMARY_TTS_MODEL];
+
+  let lastError: unknown = null;
+  for (let i = 0; i < models.length; i++) {
+    const model = models[i];
+    try {
+      return await synthesizeWithTtsModel(model, sceneId, text, styleKey);
+    } catch (err) {
+      lastError = err;
+      if (model === PRIMARY_TTS_MODEL && isRetryableTtsError(err)) {
+        primaryTtsCooldownUntil = Date.now() + 60_000;
+      }
+      if (!isRetryableTtsError(err) || i === models.length - 1) {
+        throw err;
+      }
+      console.warn(
+        `[Story TTS] ${model} quota/overload for scene=${sceneId}; trying ${models[i + 1]}`
+      );
+    }
+  }
+
+  throw lastError || new Error('Unable to generate studio narration.');
 }
 
 const SESSION_SECRET =
@@ -921,6 +968,122 @@ app.get('/api/story/audio/:sceneId', async (req: Request, res: Response) => {
     console.error(`[Story TTS Error] scene=${scene.id} style=${styleKey}`, message);
     res.status(status >= 400 && status < 600 ? status : 502).json({ error: message });
   }
+});
+
+// 15. Universal H.264 CFR 30fps MP4 Remuxer (fallback for browsers without WebCodecs)
+const MAX_REMUX_BYTES = 140 * 1024 * 1024;
+app.post('/api/story/video/remux-mp4', (req: Request, res: Response) => {
+  const jobId = crypto.randomUUID();
+  const inPath = path.resolve(VIDEO_REMUX_DIR, `${jobId}.input`);
+  const outPath = path.resolve(VIDEO_REMUX_DIR, `${jobId}.mp4`);
+
+  if (
+    !inPath.startsWith(VIDEO_REMUX_DIR + path.sep) ||
+    !outPath.startsWith(VIDEO_REMUX_DIR + path.sep)
+  ) {
+    res.status(400).json({ error: 'Invalid temporary file path.' });
+    return;
+  }
+
+  let cleaned = false;
+  const cleanupFiles = () => {
+    if (cleaned) return;
+    cleaned = true;
+    try {
+      if (fs.existsSync(inPath)) fs.unlinkSync(inPath);
+    } catch {}
+    try {
+      if (fs.existsSync(outPath)) fs.unlinkSync(outPath);
+    } catch {}
+  };
+
+  let totalBytes = 0;
+  let aborted = false;
+  const writeStream = fs.createWriteStream(inPath);
+
+  req.on('data', (chunk: Buffer) => {
+    if (aborted) return;
+    totalBytes += chunk.length;
+    if (totalBytes > MAX_REMUX_BYTES) {
+      aborted = true;
+      writeStream.destroy();
+      cleanupFiles();
+      if (!res.headersSent) {
+        res.status(413).json({ error: 'Video upload exceeds size limit.' });
+      }
+      return;
+    }
+    writeStream.write(chunk);
+  });
+
+  req.on('error', () => {
+    aborted = true;
+    writeStream.destroy();
+    cleanupFiles();
+    if (!res.headersSent) {
+      res.status(400).json({ error: 'Upload stream interrupted.' });
+    }
+  });
+
+  req.on('end', () => {
+    if (aborted) return;
+    writeStream.end(() => {
+      if (totalBytes < 1024) {
+        cleanupFiles();
+        res.status(400).json({ error: 'Uploaded video was empty.' });
+        return;
+      }
+
+      const ff = spawn('ffmpeg', [
+        '-y',
+        '-fflags', '+genpts',
+        '-i', inPath,
+        '-r', '30',
+        '-vsync', 'cfr',
+        '-c:v', 'libx264',
+        '-preset', 'veryfast',
+        '-crf', '21',
+        '-pix_fmt', 'yuv420p',
+        '-c:a', 'aac',
+        '-b:a', '160k',
+        '-ar', '48000',
+        '-movflags', '+faststart',
+        outPath,
+      ]);
+
+      let stderrTail = '';
+      ff.stderr.on('data', (d: Buffer) => {
+        stderrTail = (stderrTail + d.toString()).slice(-400);
+      });
+
+      ff.on('error', (err) => {
+        console.error('[Video Remux Spawn Error]', err.message);
+        cleanupFiles();
+        if (!res.headersSent) {
+          res.status(500).json({ error: 'FFmpeg remuxer unavailable.' });
+        }
+      });
+
+      ff.on('close', (code) => {
+        if (code !== 0 || !fs.existsSync(outPath)) {
+          console.error('[Video Remux Failed]', code, stderrTail);
+          cleanupFiles();
+          if (!res.headersSent) {
+            res.status(500).json({ error: 'Could not finalize constant-frame-rate MP4.' });
+          }
+          return;
+        }
+
+        res.setHeader('Content-Type', 'video/mp4');
+        res.setHeader('Content-Disposition', 'attachment; filename="Muslim-Habibi-Story-1080p.mp4"');
+        const readStream = fs.createReadStream(outPath);
+        readStream.on('close', cleanupFiles);
+        readStream.on('error', cleanupFiles);
+        res.on('close', cleanupFiles);
+        readStream.pipe(res);
+      });
+    });
+  });
 });
 
 async function startServer() {

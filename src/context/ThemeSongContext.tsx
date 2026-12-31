@@ -140,6 +140,7 @@ export const ThemeSongProvider: React.FC<ThemeSongProviderProps> = ({
   const {
     isPlaying: isStoryPlaying,
     isSpeechSpeaking,
+    isAutoplayBlocked: isStoryAutoplayBlocked,
     isVoiceEnabled,
     unlockSpeech,
     play: playStory,
@@ -161,6 +162,8 @@ export const ThemeSongProvider: React.FC<ThemeSongProviderProps> = ({
   const playerRef = useRef<YTPlayerInstance | null>(null);
   const pendingStartRef = useRef<boolean>(false);
   const gestureCheckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hasAutoStartedRef = useRef<boolean>(false);
+  const userPausedRef = useRef<boolean>(false);
 
   const isDuckingForStory =
     !isSplashOpen && isVoiceEnabled && (isStoryPlaying || isSpeechSpeaking);
@@ -414,6 +417,7 @@ export const ThemeSongProvider: React.FC<ThemeSongProviderProps> = ({
 
   const playSong = useCallback(
     (options?: StartOptions) => {
+      userPausedRef.current = false;
       if (typeof options?.muted === 'boolean') {
         setIsMuted(options.muted);
         isMutedRef.current = options.muted;
@@ -442,6 +446,7 @@ export const ThemeSongProvider: React.FC<ThemeSongProviderProps> = ({
   );
 
   const pauseSong = useCallback(() => {
+    userPausedRef.current = true;
     pendingStartRef.current = false;
     if (gestureCheckTimerRef.current) clearTimeout(gestureCheckTimerRef.current);
     const player = playerRef.current;
@@ -459,6 +464,8 @@ export const ThemeSongProvider: React.FC<ThemeSongProviderProps> = ({
 
   const startThemeAndStory = useCallback(
     (options?: { muted?: boolean; fromUserGesture?: boolean }) => {
+      hasAutoStartedRef.current = true;
+      userPausedRef.current = false;
       sereneAudio.unlock();
       unlockSpeech();
       if (options?.fromUserGesture) {
@@ -482,6 +489,43 @@ export const ThemeSongProvider: React.FC<ThemeSongProviderProps> = ({
     },
     [unlockSpeech, playStory, playSong]
   );
+
+  // Auto-play both Theme Song & Studio Story as soon as the user enters the app (non-admin)
+  useEffect(() => {
+    if (isSplashOpen || hasAutoStartedRef.current || userPausedRef.current) return;
+    if (typeof window !== 'undefined' && window.location.hash.toLowerCase().startsWith('#admin')) {
+      return;
+    }
+    hasAutoStartedRef.current = true;
+    startThemeAndStory({ fromUserGesture: false });
+  }, [isSplashOpen, startThemeAndStory]);
+
+  // If browser blocked unmuted autoplay on entry, start both seamlessly on the visitor's very first interaction anywhere
+  useEffect(() => {
+    if (isSplashOpen || userPausedRef.current) return;
+    if (!needsUserGesture && !isStoryAutoplayBlocked) return;
+    if (typeof window !== 'undefined' && window.location.hash.toLowerCase().startsWith('#admin')) {
+      return;
+    }
+
+    const handleFirstInteraction = (e: Event) => {
+      if (userPausedRef.current) return;
+      const target = e.target as HTMLElement | null;
+      // Let explicit playback control buttons handle their own clicks without double-firing
+      if (target?.closest?.('[data-audio-control="true"]')) return;
+      cleanup();
+      startThemeAndStory({ muted: isMutedRef.current, fromUserGesture: true });
+    };
+
+    const cleanup = () => {
+      window.removeEventListener('pointerdown', handleFirstInteraction, true);
+      window.removeEventListener('keydown', handleFirstInteraction, true);
+    };
+
+    window.addEventListener('pointerdown', handleFirstInteraction, true);
+    window.addEventListener('keydown', handleFirstInteraction, true);
+    return cleanup;
+  }, [isSplashOpen, needsUserGesture, isStoryAutoplayBlocked, startThemeAndStory]);
 
   const togglePlay = useCallback(() => {
     sereneAudio.playClickSound();

@@ -29,6 +29,7 @@ interface CinemaContextType {
   isSpeechSpeaking: boolean;
   isAudioLoading: boolean;
   audioError: string | null;
+  isAutoplayBlocked: boolean;
   isTextFallbackActive: boolean;
   divineLightLevel: number;
   viewMode: 'mobile' | 'tablet' | 'cinema';
@@ -81,6 +82,7 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
   const [isSpeechSpeaking, setIsSpeechSpeaking] = useState<boolean>(false);
   const [isAudioLoading, setIsAudioLoading] = useState<boolean>(false);
   const [audioError, setAudioError] = useState<string | null>(null);
+  const [isAutoplayBlocked, setIsAutoplayBlocked] = useState<boolean>(false);
   const [isTextFallbackActive, setIsTextFallbackActive] = useState<boolean>(false);
   const [divineLightLevel, setDivineLightLevel] = useState<number>(85);
   const [viewMode, setViewMode] = useState<'mobile' | 'tablet' | 'cinema'>('mobile');
@@ -280,6 +282,7 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
       setIsAudioLoading(false);
       setIsSpeechSpeaking(true);
       setIsTextFallbackActive(false);
+      setIsAutoplayBlocked(false);
       setAudioError(null);
       preloadNextScene(currentSceneIndex, narratorStyle);
     };
@@ -345,7 +348,8 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
         if (name === 'NotAllowedError') {
           setIsAudioLoading(false);
           setIsSpeechSpeaking(false);
-          setAudioError('Tap Play Story to enable studio narration.');
+          setIsAutoplayBlocked(true);
+          setAudioError('Tap anywhere to start studio narration with the theme song.');
           setIsPlaying(false);
         }
       });
@@ -370,6 +374,7 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
     (options?: { forceRestart?: boolean }) => {
       unlockSpeech();
       setAudioError(null);
+      setIsAutoplayBlocked(false);
       setHasStoryStarted(true);
       setIsPlaying(true);
       if (options?.forceRestart || isTextFallbackRef.current) {
@@ -383,6 +388,7 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
     sereneAudio.playClickSound();
     unlockSpeech();
     setAudioError(null);
+    setIsAutoplayBlocked(false);
     setIsVoiceEnabled(true);
     setHasStoryStarted(true);
     setIsPlaying(true);
@@ -391,6 +397,7 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
 
   const pause = useCallback(() => {
     stopAudio();
+    setIsAutoplayBlocked(false);
     setIsPlaying(false);
   }, [stopAudio]);
 
@@ -478,6 +485,7 @@ export const CinemaProvider: React.FC<CinemaProviderProps> = ({
         isSpeechSpeaking,
         isAudioLoading,
         audioError,
+        isAutoplayBlocked,
         isTextFallbackActive,
         divineLightLevel,
         viewMode,

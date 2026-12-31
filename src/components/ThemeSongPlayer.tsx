@@ -116,7 +116,10 @@ export const ThemeSongPlayer: React.FC<ThemeSongPlayerProps> = ({ isSplashOpen }
       )}
 
       {/* Compact Control Bar */}
-      <div className="flex items-center gap-1 p-1 rounded-full bg-[#0a1b14]/92 backdrop-blur-xl border border-[#dfb15b]/30 shadow-lg">
+      <div
+        data-audio-control="true"
+        className="flex items-center gap-1 p-1 rounded-full bg-[#0a1b14]/92 backdrop-blur-xl border border-[#dfb15b]/30 shadow-lg"
+      >
         <button
           type="button"
           onClick={togglePlay}

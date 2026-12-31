@@ -25,13 +25,13 @@ export const CINEMA_SCENES: CinemaScene[] = [
   },
   {
     id: 2,
-    title: 'The Khatam Journey & Guided Insights',
-    arabicTitle: 'رحلة ختم القرآن الكريم والتدبر',
-    subtitle: 'From daily Quran pages to meaningful spiritual milestones',
+    title: 'Aliyah Memories: Learn Quranic Pronunciation',
+    arabicTitle: 'ذكريات عالية • تلاوة وتجويد القرآن',
+    subtitle: 'Listen to world-renowned reciters and master every verse at your own pace',
     narration:
-      'Every great journey begins with a single page turned in stillness. The Habibi way walks beside you chapter by chapter... guiding your personal Khatam journey with clear daily milestones, timeless Hadith stories, and heartfelt Duas whenever your spirit seeks peace.',
-    icon: '📖',
-    badge: 'KHATAM JOURNEY',
+      'In Aliyah Memories, learning the Quran becomes a cherished journey you can carry everywhere. Practice every letter and verse clearly by listening to beloved reciters from around the world—including Mishary Rashid Alafasy, Abdul Rahman Al-Sudais, Maher Al-Muaiqly, Saad Al-Ghamdi, and Abdul Basit Abdus Samad—teaching yourself pure pronunciation, Tajweed rhythm, and heartfelt reflection one ayah at a time.',
+    icon: '🎧',
+    badge: 'ALIYAH MEMORIES',
     lightTone: 'from-[#dfb15b]/18 via-[#1b4332]/20 to-transparent',
   },
   {
@@ -47,6 +47,39 @@ export const CINEMA_SCENES: CinemaScene[] = [
   },
   {
     id: 4,
+    title: 'NoorTalk Feed: Words That Lift the Heart',
+    arabicTitle: 'نور توك • تواصل بالخير والنور',
+    subtitle: 'A serene Islamic social feed to share reflections, reminders, and inspiration',
+    narration:
+      'Scroll through a place where every post brings peace instead of noise. Inside the NoorTalk Feed, our community social space, Muslims share uplifting reminders, daily reflections, kind words, and meaningful moments—turning everyday connection into a stream of light for the heart.',
+    icon: '✨',
+    badge: 'NOORTALK FEED',
+    lightTone: 'from-[#dfb15b]/18 via-[#34d399]/15 to-transparent',
+  },
+  {
+    id: 5,
+    title: 'Kids Corner: Faith Made Joyful',
+    arabicTitle: 'ركن الأطفال • تعلم بإيمان وفرح',
+    subtitle: 'A gentle, safe space created for young hearts to learn and smile',
+    narration:
+      'And for the youngest members of the family, there is a bright corner made just for them. In the Kids section, children explore engaging Islamic stories, playful learning activities, and gentle lessons of kindness—growing their love for faith in a safe, joyful space parents can trust.',
+    icon: '🌟',
+    badge: 'KIDS CORNER',
+    lightTone: 'from-[#85e3b3]/20 via-[#dfb15b]/14 to-transparent',
+  },
+  {
+    id: 6,
+    title: 'Halal Marketplace: Share & Sell Your Goods',
+    arabicTitle: 'السوق الحلال • بيع وشراء بثقة',
+    subtitle: 'A trusted community marketplace for believers to buy and sell goods',
+    narration:
+      'Faith also thrives in honest work and supporting one another. Inside the Muslim Habibi Marketplace, members can showcase and sell their goods—from modest essentials and Islamic books to handcrafted treasures—connecting directly with buyers across the community with trust and blessing.',
+    icon: '🛍️',
+    badge: 'MARKETPLACE',
+    lightTone: 'from-[#dfb15b]/18 via-[#1b4332]/20 to-transparent',
+  },
+  {
+    id: 7,
     title: 'One Global Ummah Around the Earth',
     arabicTitle: 'ساحة التواصل • أمة واحدة',
     subtitle: 'Connecting Muslims across continents in faith and brotherhood',
@@ -57,7 +90,7 @@ export const CINEMA_SCENES: CinemaScene[] = [
     lightTone: 'from-[#85e3b3]/18 via-[#dfb15b]/12 to-transparent',
   },
   {
-    id: 5,
+    id: 8,
     title: 'Your Personal Key for One Free Month',
     arabicTitle: 'شهر مجاني بكود خاص لحسابك',
     subtitle: 'One distinct code locked to your signed-in account',
