@@ -35,6 +35,17 @@ export const CINEMA_SCENES: CinemaScene[] = [
     lightTone: 'from-[#dfb15b]/18 via-[#1b4332]/20 to-transparent',
   },
   {
+    id: 9,
+    title: 'Quran Recitation: Calm Voices, Every Day',
+    arabicTitle: 'تلاوة القرآن الكريم • سكينة ونور للقلب',
+    subtitle: 'Listen to soothing recitations, follow every ayah, and reflect in peace',
+    narration:
+      'And when your heart craves stillness, open Quran Recitation inside Muslim Habibi. Listen to clear, soothing recitations from beloved Qaris across every Surah, follow each ayah calmly as it plays, and turn your commute, quiet evening, or morning coffee into a peaceful moment with the words of Allah.',
+    icon: '📖',
+    badge: 'QURAN RECITATION',
+    lightTone: 'from-[#dfb15b]/20 via-[#34d399]/16 to-transparent',
+  },
+  {
     id: 3,
     title: 'Footsteps to Makkah: Hajj, Umrah & Qibla',
     arabicTitle: 'دليل الحج والعمرة وبوصلة القبلة',

@@ -1,8 +1,12 @@
-import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
+import { Muxer as Mp4Muxer, ArrayBufferTarget as Mp4ArrayBufferTarget } from 'mp4-muxer';
+import { Muxer as WebmMuxer, ArrayBufferTarget as WebmArrayBufferTarget } from 'webm-muxer';
 import { CINEMA_SCENES, type NarratorStyle } from '../data/storyScenes';
 import { MUSLIM_HABIBI_APP_ICON } from '../navigation';
 import { drawChapterCast, drawCharacter } from './storyCharacterStage';
 import { buildStaticSceneBackdrop, drawAnimatedSceneOverlays } from './storyGardenScene';
+import { buildWelcomeSceneAssets, drawHabibiWelcomeScene3D } from './storyWelcomeScene3D';
+
+export type VideoQualityPreset = 'fast' | 'hd';
 
 export interface VideoExportProgress {
   phase: 'preparing' | 'rendering' | 'encoding' | 'done';
@@ -10,13 +14,15 @@ export interface VideoExportProgress {
   currentScene: number;
   totalScenes: number;
   label: string;
+  etaSeconds?: number | null;
 }
 
 export interface VideoExportOptions {
   style: NarratorStyle;
+  quality?: VideoQualityPreset;
   includeAmbientPad: boolean;
   customMusicFile?: File | null;
-  musicVolume?: number; // 0..1, defaults to 0.34 (ducked to 0.16 during speech)
+  musicVolume?: number; // 0..1, defaults to 0.34 (ducked during speech)
   signal?: AbortSignal;
   onProgress?: (progress: VideoExportProgress) => void;
 }
@@ -25,6 +31,7 @@ export interface VideoExportResult {
   blob: Blob;
   filename: string;
   mimeType: string;
+  resolutionLabel: string;
 }
 
 interface Vec3 {
@@ -40,11 +47,43 @@ interface Projected {
   z: number;
 }
 
+interface CaptionPage {
+  startWord: number;
+  endWord: number;
+  words: string[];
+}
+
+interface PlacedWord {
+  word: string;
+  globalIdx: number;
+  x: number;
+  y: number;
+  w: number;
+}
+
+interface PrecomputedCaptionPageLayout {
+  startWord: number;
+  endWord: number;
+  fontSize: number;
+  placed: PlacedWord[];
+}
+
+interface PrecomputedChapterLayout {
+  titleLines: string[];
+  boxX: number;
+  boxY: number;
+  boxW: number;
+  boxH: number;
+  dotY: number;
+  dotsStartX: number;
+  pages: PrecomputedCaptionPageLayout[];
+}
+
 // ---------------------------------------------------------------------------
 // Elastic & Bounce Easing Curves
 // ---------------------------------------------------------------------------
 function clamp01(v: number): number {
-  return Math.max(0, Math.min(1, v));
+  return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
 function easeOutCubic(t: number): number {
@@ -54,92 +93,83 @@ function easeOutCubic(t: number): number {
 
 function easeOutBack(t: number, overshoot = 1.70158): number {
   const x = clamp01(t);
+  if (x <= 0) return 0;
+  if (x >= 1) return 1;
   const c3 = overshoot + 1;
-  return 1 + c3 * Math.pow(x - 1, 3) + overshoot * Math.pow(x - 1, 2);
+  return Math.max(0, 1 + c3 * Math.pow(x - 1, 3) + overshoot * Math.pow(x - 1, 2));
 }
 
-function easeOutBounce(t: number): number {
-  let x = clamp01(t);
-  const n1 = 7.5625;
-  const d1 = 2.75;
-  if (x < 1 / d1) {
-    return n1 * x * x;
-  } else if (x < 2 / d1) {
-    x -= 1.5 / d1;
-    return n1 * x * x + 0.75;
-  } else if (x < 2.5 / d1) {
-    x -= 2.25 / d1;
-    return n1 * x * x + 0.9375;
-  } else {
-    x -= 2.625 / d1;
-    return n1 * x * x + 0.984375;
-  }
-}
 
 function wordPopBounce(progress: number): number {
-  // Smooth juicy pop: 0 -> 1.18 -> 1.0 over word duration
   const p = clamp01(progress);
   if (p < 0.32) {
-    return 1 + 0.19 * easeOutBack(p / 0.32, 2.2);
+    return 1 + 0.17 * easeOutBack(p / 0.32, 2.0);
   }
-  return 1.19 - 0.19 * easeOutCubic((p - 0.32) / 0.68);
+  return 1.17 - 0.17 * easeOutCubic((p - 0.32) / 0.68);
 }
 
 // ---------------------------------------------------------------------------
-// Lightweight 3D Projection Math (zero WebGL taint, crisp 2D+3D compositing)
+// Pre-allocated 3D Projection Math (zero GC churn per frame)
 // ---------------------------------------------------------------------------
-function rotate3D(p: Vec3, rx: number, ry: number, rz: number): Vec3 {
-  // Rotate around X
-  const cx = Math.cos(rx);
-  const sx = Math.sin(rx);
-  const y1 = p.y * cx - p.z * sx;
-  const z1 = p.y * sx + p.z * cx;
-
-  // Rotate around Y
-  const cy = Math.cos(ry);
-  const sy = Math.sin(ry);
-  const x2 = p.x * cy + z1 * sy;
-  const z2 = -p.x * sy + z1 * cy;
-
-  // Rotate around Z
-  const cz = Math.cos(rz);
-  const sz = Math.sin(rz);
-  return {
-    x: x2 * cz - y1 * sz,
-    y: x2 * sz + y1 * cz,
-    z: z2,
-  };
+const UNIT_OCTAGRAM_FRONT: Vec3[] = [];
+const UNIT_OCTAGRAM_BACK: Vec3[] = [];
+for (let i = 0; i < 16; i++) {
+  const angle = (i * Math.PI * 2) / 16 - Math.PI / 2;
+  const r = i % 2 === 0 ? 1 : 0.68;
+  UNIT_OCTAGRAM_FRONT.push({ x: Math.cos(angle) * r, y: Math.sin(angle) * r, z: -0.5 });
+  UNIT_OCTAGRAM_BACK.push({ x: Math.cos(angle) * r, y: Math.sin(angle) * r, z: 0.5 });
 }
 
-function project3D(
-  p: Vec3,
-  centerX: number,
-  centerY: number,
+const STAR_PF: Projected[] = Array.from({ length: 16 }, () => ({ x: 0, y: 0, scale: 1, z: 0 }));
+const STAR_PB: Projected[] = Array.from({ length: 16 }, () => ({ x: 0, y: 0, scale: 1, z: 0 }));
+const STAR_QUADS: Array<{ idx: number; avgZ: number }> = Array.from({ length: 16 }, (_, idx) => ({
+  idx,
+  avgZ: 0,
+}));
+
+const RING_SEGMENTS = 36;
+const RING_COS = new Float32Array(RING_SEGMENTS + 1);
+const RING_SIN = new Float32Array(RING_SEGMENTS + 1);
+for (let i = 0; i <= RING_SEGMENTS; i++) {
+  const a = (i / RING_SEGMENTS) * Math.PI * 2;
+  RING_COS[i] = Math.cos(a);
+  RING_SIN[i] = Math.sin(a);
+}
+const RING_PTS: Projected[] = Array.from({ length: RING_SEGMENTS + 1 }, () => ({
+  x: 0,
+  y: 0,
+  scale: 1,
+  z: 0,
+}));
+
+function projectRotated(
+  px: number,
+  py: number,
+  pz: number,
+  cx: number,
+  cy: number,
+  sX: number,
+  cX: number,
+  sY: number,
+  cY: number,
+  sZ: number,
+  cZ: number,
+  out: Projected,
   fov = 560,
   cameraZ = 520
-): Projected {
-  const denom = Math.max(40, cameraZ + p.z);
+): void {
+  const y1 = py * cX - pz * sX;
+  const z1 = py * sX + pz * cX;
+  const x2 = px * cY + z1 * sY;
+  const z2 = -px * sY + z1 * cY;
+  const xr = x2 * cZ - y1 * sZ;
+  const yr = x2 * sZ + y1 * cZ;
+  const denom = Math.max(40, cameraZ + z2);
   const scale = fov / denom;
-  return {
-    x: centerX + p.x * scale,
-    y: centerY + p.y * scale,
-    scale,
-    z: p.z,
-  };
-}
-
-// Build vertices for an 8-pointed Rub el Hizb star prism
-function createOctagramVertices(outerR: number, innerR: number, depth: number) {
-  const points = 16;
-  const front: Vec3[] = [];
-  const back: Vec3[] = [];
-  for (let i = 0; i < points; i++) {
-    const angle = (i * Math.PI * 2) / points - Math.PI / 2;
-    const r = i % 2 === 0 ? outerR : innerR;
-    front.push({ x: Math.cos(angle) * r, y: Math.sin(angle) * r, z: -depth / 2 });
-    back.push({ x: Math.cos(angle) * r, y: Math.sin(angle) * r, z: depth / 2 });
-  }
-  return { front, back };
+  out.x = cx + xr * scale;
+  out.y = cy + yr * scale;
+  out.scale = scale;
+  out.z = z2;
 }
 
 function draw3DExtrudedStar(
@@ -154,106 +184,87 @@ function draw3DExtrudedStar(
   alpha: number,
   pulseScale = 1
 ) {
-  const scaledOuter = outerR * pulseScale;
-  const innerR = scaledOuter * 0.68;
-  const { front, back } = createOctagramVertices(scaledOuter, innerR, depth * pulseScale);
+  const safePulse = Math.max(0.001, pulseScale);
+  const scaledOuter = Math.max(0.1, outerR * safePulse);
+  const scaledDepth = Math.max(0.1, depth * safePulse);
+  const sX = Math.sin(rx);
+  const cX = Math.cos(rx);
+  const sY = Math.sin(ry);
+  const cY = Math.cos(ry);
+  const sZ = Math.sin(rz);
+  const cZ = Math.cos(rz);
 
-  const pf = front.map((v) => project3D(rotate3D(v, rx, ry, rz), cx, cy));
-  const pb = back.map((v) => project3D(rotate3D(v, rx, ry, rz), cx, cy));
+  let frontAvgZ = 0;
+  let backAvgZ = 0;
+  for (let i = 0; i < 16; i++) {
+    const f = UNIT_OCTAGRAM_FRONT[i];
+    const b = UNIT_OCTAGRAM_BACK[i];
+    projectRotated(f.x * scaledOuter, f.y * scaledOuter, f.z * scaledDepth, cx, cy, sX, cX, sY, cY, sZ, cZ, STAR_PF[i]);
+    projectRotated(b.x * scaledOuter, b.y * scaledOuter, b.z * scaledDepth, cx, cy, sX, cX, sY, cY, sZ, cZ, STAR_PB[i]);
+    frontAvgZ += STAR_PF[i].z;
+    backAvgZ += STAR_PB[i].z;
+  }
+  frontAvgZ /= 16;
+  backAvgZ /= 16;
 
   ctx.save();
   ctx.globalAlpha = alpha;
 
-  // Draw metallic extruded side quads sorted back-to-front by average Z
-  const quads: Array<{ idx: number; avgZ: number }> = [];
-  for (let i = 0; i < pf.length; i++) {
-    const next = (i + 1) % pf.length;
-    const avgZ = (pf[i].z + pf[next].z + pb[i].z + pb[next].z) / 4;
-    quads.push({ idx: i, avgZ });
+  for (let i = 0; i < 16; i++) {
+    const n = (i + 1) & 15;
+    STAR_QUADS[i].idx = i;
+    STAR_QUADS[i].avgZ = (STAR_PF[i].z + STAR_PF[n].z + STAR_PB[i].z + STAR_PB[n].z) * 0.25;
   }
-  quads.sort((a, b) => b.avgZ - a.avgZ);
+  STAR_QUADS.sort((a, b) => b.avgZ - a.avgZ);
 
-  for (const q of quads) {
-    const i = q.idx;
-    const n = (i + 1) % pf.length;
-    const shade = clamp01(0.28 + ((160 - q.avgZ) / 320) * 0.62);
+  ctx.lineWidth = 1;
+  for (let q = 0; q < 16; q++) {
+    const i = STAR_QUADS[q].idx;
+    const n = (i + 1) & 15;
+    const shade = clamp01(0.28 + ((160 - STAR_QUADS[q].avgZ) / 320) * 0.62);
     const rCol = Math.round(135 + shade * 115);
     const gCol = Math.round(98 + shade * 115);
     const bCol = Math.round(35 + shade * 70);
 
     ctx.beginPath();
-    ctx.moveTo(pf[i].x, pf[i].y);
-    ctx.lineTo(pf[n].x, pf[n].y);
-    ctx.lineTo(pb[n].x, pb[n].y);
-    ctx.lineTo(pb[i].x, pb[i].y);
+    ctx.moveTo(STAR_PF[i].x, STAR_PF[i].y);
+    ctx.lineTo(STAR_PF[n].x, STAR_PF[n].y);
+    ctx.lineTo(STAR_PB[n].x, STAR_PB[n].y);
+    ctx.lineTo(STAR_PB[i].x, STAR_PB[i].y);
     ctx.closePath();
     ctx.fillStyle = `rgba(${rCol}, ${gCol}, ${bCol}, 0.42)`;
     ctx.fill();
     ctx.strokeStyle = `rgba(252, 224, 155, ${0.22 + shade * 0.35})`;
-    ctx.lineWidth = 1;
     ctx.stroke();
   }
 
-  // Determine front/back ordering for faces
-  const frontAvgZ = pf.reduce((s, p) => s + p.z, 0) / pf.length;
-  const backAvgZ = pb.reduce((s, p) => s + p.z, 0) / pb.length;
-  const faces =
-    frontAvgZ < backAvgZ
-      ? [
-          { pts: pb, isFront: false },
-          { pts: pf, isFront: true },
-        ]
-      : [
-          { pts: pf, isFront: true },
-          { pts: pb, isFront: false },
-        ];
-
-  for (const face of faces) {
+  const drawFace = (pts: Projected[], isFront: boolean) => {
     ctx.beginPath();
-    face.pts.forEach((p, idx) => {
-      if (idx === 0) ctx.moveTo(p.x, p.y);
-      else ctx.lineTo(p.x, p.y);
-    });
-    ctx.closePath();
-    const grad = ctx.createLinearGradient(
-      cx - scaledOuter,
-      cy - scaledOuter,
-      cx + scaledOuter,
-      cy + scaledOuter
-    );
-    if (face.isFront) {
-      grad.addColorStop(0, 'rgba(252, 224, 155, 0.24)');
-      grad.addColorStop(0.5, 'rgba(223, 177, 91, 0.14)');
-      grad.addColorStop(1, 'rgba(52, 211, 153, 0.18)');
-    } else {
-      grad.addColorStop(0, 'rgba(20, 74, 56, 0.28)');
-      grad.addColorStop(1, 'rgba(223, 177, 91, 0.08)');
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < 16; i++) {
+      ctx.lineTo(pts[i].x, pts[i].y);
     }
-    ctx.fillStyle = grad;
+    ctx.closePath();
+    ctx.fillStyle = isFront ? 'rgba(223, 177, 91, 0.20)' : 'rgba(20, 74, 56, 0.26)';
     ctx.fill();
-    ctx.strokeStyle = face.isFront
-      ? 'rgba(252, 224, 155, 0.85)'
-      : 'rgba(223, 177, 91, 0.35)';
-    ctx.lineWidth = face.isFront ? 2.2 : 1.2;
+    ctx.strokeStyle = isFront ? 'rgba(252, 224, 155, 0.85)' : 'rgba(223, 177, 91, 0.35)';
+    ctx.lineWidth = isFront ? 2.2 : 1.2;
     ctx.stroke();
+  };
+
+  if (frontAvgZ < backAvgZ) {
+    drawFace(STAR_PB, false);
+    drawFace(STAR_PF, true);
+  } else {
+    drawFace(STAR_PF, true);
+    drawFace(STAR_PB, false);
   }
 
-  // Inner glowing geometric center ring
-  const centerProj = project3D(rotate3D({ x: 0, y: 0, z: -depth * 0.6 }, rx, ry, rz), cx, cy);
-  const coreGlow = ctx.createRadialGradient(
-    centerProj.x,
-    centerProj.y,
-    0,
-    centerProj.x,
-    centerProj.y,
-    scaledOuter * 0.55
-  );
-  coreGlow.addColorStop(0, 'rgba(252, 224, 155, 0.45)');
-  coreGlow.addColorStop(0.5, 'rgba(52, 211, 153, 0.14)');
-  coreGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-  ctx.fillStyle = coreGlow;
+  // Soft center glow without allocating radial gradients per frame
+  const glowR = Math.max(0.1, scaledOuter * 0.36);
+  ctx.fillStyle = 'rgba(252, 224, 155, 0.22)';
   ctx.beginPath();
-  ctx.arc(centerProj.x, centerProj.y, scaledOuter * 0.55, 0, Math.PI * 2);
+  ctx.arc(cx, cy, glowR, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.restore();
@@ -266,7 +277,8 @@ function draw3DAstrolabeRings(
   radius: number,
   t: number,
   alpha: number,
-  pulse = 1
+  pulse = 1,
+  beadSprite: HTMLCanvasElement | null = null
 ) {
   const rings = [
     { rx: 0.95 + Math.sin(t * 0.5) * 0.22, ry: t * 0.55, rz: 0.35, color: '252, 224, 155', rMul: 1.0 },
@@ -274,98 +286,74 @@ function draw3DAstrolabeRings(
     { rx: 1.28 + Math.cos(t * 0.35) * 0.15, ry: t * 0.28 + 2.1, rz: -0.55, color: '223, 177, 91', rMul: 1.42 },
   ];
 
-  const segments = 64;
+  const safePulse = Math.max(0.001, pulse);
   ctx.save();
-  for (let ri = 0; ri < rings.length; ri++) {
+  for (let ri = 0; ri < 3; ri++) {
     const ring = rings[ri];
-    const r = radius * ring.rMul * pulse;
-    const pts: Projected[] = [];
-    for (let i = 0; i <= segments; i++) {
-      const a = (i / segments) * Math.PI * 2;
-      const p3 = rotate3D({ x: Math.cos(a) * r, y: Math.sin(a) * r, z: 0 }, ring.rx, ring.ry, ring.rz);
-      pts.push(project3D(p3, cx, cy));
+    const r = Math.max(0.1, radius * ring.rMul * safePulse);
+    const sX = Math.sin(ring.rx);
+    const cX = Math.cos(ring.rx);
+    const sY = Math.sin(ring.ry);
+    const cY = Math.cos(ring.ry);
+    const sZ = Math.sin(ring.rz);
+    const cZ = Math.cos(ring.rz);
+
+    for (let i = 0; i <= RING_SEGMENTS; i++) {
+      projectRotated(RING_COS[i] * r, RING_SIN[i] * r, 0, cx, cy, sX, cX, sY, cY, sZ, cZ, RING_PTS[i]);
     }
 
-    for (let i = 0; i < segments; i++) {
-      const p1 = pts[i];
-      const p2 = pts[i + 1];
-      const depthFade = clamp01(0.2 + ((200 - (p1.z + p2.z) * 0.5) / 400) * 0.72);
-      ctx.beginPath();
-      ctx.moveTo(p1.x, p1.y);
-      ctx.lineTo(p2.x, p2.y);
-      ctx.strokeStyle = `rgba(${ring.color}, ${depthFade * 0.65 * alpha})`;
-      ctx.lineWidth = (1.1 + depthFade * 1.9) * clamp01(p1.scale);
-      ctx.stroke();
+    // Batch strokes into 2 depth passes (back half / front half) — 18x fewer stroke() calls
+    ctx.beginPath();
+    for (let i = 0; i < RING_SEGMENTS; i++) {
+      if ((RING_PTS[i].z + RING_PTS[i + 1].z) >= 0) {
+        ctx.moveTo(RING_PTS[i].x, RING_PTS[i].y);
+        ctx.lineTo(RING_PTS[i + 1].x, RING_PTS[i + 1].y);
+      }
     }
+    ctx.strokeStyle = `rgba(${ring.color}, ${0.24 * alpha})`;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
 
-    // Glowing orbiting pearl bead on each 3D ring
+    ctx.beginPath();
+    for (let i = 0; i < RING_SEGMENTS; i++) {
+      if ((RING_PTS[i].z + RING_PTS[i + 1].z) < 0) {
+        ctx.moveTo(RING_PTS[i].x, RING_PTS[i].y);
+        ctx.lineTo(RING_PTS[i + 1].x, RING_PTS[i + 1].y);
+      }
+    }
+    ctx.strokeStyle = `rgba(${ring.color}, ${0.62 * alpha})`;
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+
+    // Orbiting pearl bead using cached sprite
     const beadAngle = t * (1.1 + ri * 0.35) + ri * 2.1;
-    const bead3D = rotate3D(
-      { x: Math.cos(beadAngle) * r, y: Math.sin(beadAngle) * r, z: 0 },
-      ring.rx,
-      ring.ry,
-      ring.rz
+    const beadOut: Projected = { x: 0, y: 0, scale: 1, z: 0 };
+    projectRotated(
+      Math.cos(beadAngle) * r,
+      Math.sin(beadAngle) * r,
+      0,
+      cx,
+      cy,
+      sX,
+      cX,
+      sY,
+      cY,
+      sZ,
+      cZ,
+      beadOut
     );
-    const beadP = project3D(bead3D, cx, cy);
-    const br = (5 + ri * 1.2) * beadP.scale;
-    const bg = ctx.createRadialGradient(beadP.x, beadP.y, 0, beadP.x, beadP.y, br * 3.4);
-    bg.addColorStop(0, `rgba(255, 248, 220, ${0.95 * alpha})`);
-    bg.addColorStop(0.35, `rgba(${ring.color}, ${0.55 * alpha})`);
-    bg.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = bg;
-    ctx.beginPath();
-    ctx.arc(beadP.x, beadP.y, br * 3.4, 0, Math.PI * 2);
-    ctx.fill();
+    const drawSize = (18 + ri * 4) * beadOut.scale;
+    if (beadSprite) {
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(beadSprite, beadOut.x - drawSize, beadOut.y - drawSize, drawSize * 2, drawSize * 2);
+      ctx.globalAlpha = 1;
+    } else {
+      ctx.fillStyle = `rgba(255, 248, 220, ${0.9 * alpha})`;
+      ctx.beginPath();
+      ctx.arc(beadOut.x, beadOut.y, Math.max(0.1, drawSize * 0.25), 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
-  ctx.restore();
-}
-
-function draw3DPerspectiveFloor(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  t: number,
-  alpha: number
-) {
-  const horizonY = h * 0.56;
-  ctx.save();
-  ctx.globalAlpha = alpha;
-
-  // Soft horizon glow band
-  const hg = ctx.createLinearGradient(0, horizonY - 90, 0, h);
-  hg.addColorStop(0, 'rgba(52, 211, 153, 0)');
-  hg.addColorStop(0.32, 'rgba(223, 177, 91, 0.12)');
-  hg.addColorStop(1, 'rgba(3, 12, 9, 0.65)');
-  ctx.fillStyle = hg;
-  ctx.fillRect(0, horizonY - 90, w, h - (horizonY - 90));
-
-  // Perspective converging radial lines
-  ctx.strokeStyle = 'rgba(223, 177, 91, 0.16)';
-  ctx.lineWidth = 1.2;
-  const cols = 14;
-  for (let i = -cols; i <= cols; i++) {
-    const bottomX = w / 2 + i * 118;
-    ctx.beginPath();
-    ctx.moveTo(w / 2 + i * 12, horizonY);
-    ctx.lineTo(bottomX, h + 10);
-    ctx.stroke();
-  }
-
-  // Advancing horizontal depth bars
-  const rows = 9;
-  const speed = (t * 0.65) % 1;
-  for (let i = 0; i < rows; i++) {
-    const depth = (i + speed) / rows;
-    const curved = Math.pow(depth, 2.2);
-    const y = horizonY + curved * (h - horizonY);
-    ctx.strokeStyle = `rgba(252, 224, 155, ${0.04 + curved * 0.22})`;
-    ctx.lineWidth = 1 + curved * 1.4;
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(w, y);
-    ctx.stroke();
-  }
-
   ctx.restore();
 }
 
@@ -391,6 +379,23 @@ function drawRoundedRectPath(
   ctx.closePath();
 }
 
+function buildGlowOrbSprite(size = 48): HTMLCanvasElement {
+  const off = document.createElement('canvas');
+  off.width = size;
+  off.height = size;
+  const gctx = off.getContext('2d');
+  if (gctx) {
+    const half = size / 2;
+    const grad = gctx.createRadialGradient(half, half, 0, half, half, half);
+    grad.addColorStop(0, 'rgba(255, 248, 220, 0.95)');
+    grad.addColorStop(0.32, 'rgba(252, 224, 155, 0.55)');
+    grad.addColorStop(1, 'rgba(223, 177, 91, 0)');
+    gctx.fillStyle = grad;
+    gctx.fillRect(0, 0, size, size);
+  }
+  return off;
+}
+
 function drawAudioWaveBars(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -398,30 +403,25 @@ function drawAudioWaveBars(
   width: number,
   freqData: Uint8Array,
   alpha: number,
-  t: number
+  t: number,
+  barGrad: CanvasGradient
 ) {
-  const barCount = 32;
+  const barCount = 28;
   const gap = 5;
   const barW = (width - gap * (barCount - 1)) / barCount;
 
   ctx.save();
   ctx.globalAlpha = alpha;
+  ctx.fillStyle = barGrad;
   for (let i = 0; i < barCount; i++) {
-    // Mirror spectrum gently so wave peaks symmetrically like a sanctuary arch
     const mirrorIdx = i < barCount / 2 ? i : barCount - 1 - i;
-    const bin = Math.min(freqData.length - 1, Math.floor(mirrorIdx * 2.2) + 2);
+    const bin = Math.min(freqData.length - 1, Math.floor(mirrorIdx * 2.5) + 2);
     const raw = (freqData[bin] || 0) / 255;
     const idle = 0.08 + 0.06 * Math.sin(t * 3.8 + i * 0.45);
     const amp = Math.max(idle, raw * 0.95);
     const h = 5 + amp * 34;
     const bx = x + i * (barW + gap);
     const by = yBottom - h;
-
-    const bg = ctx.createLinearGradient(0, by, 0, yBottom);
-    bg.addColorStop(0, '#fce09b');
-    bg.addColorStop(0.55, '#dfb15b');
-    bg.addColorStop(1, 'rgba(52, 211, 153, 0.55)');
-    ctx.fillStyle = bg;
     drawRoundedRectPath(ctx, bx, by, barW, h, barW / 2);
     ctx.fill();
   }
@@ -439,7 +439,6 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
 }
 
 function pickBestMimeType(): { mimeType: string; ext: string } {
-  // Prefer hardware-accelerated H.264 / VP8 over heavy software VP9 for zero-freeze 1080p recording
   const candidates = [
     { mimeType: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4' },
     { mimeType: 'video/mp4', ext: 'mp4' },
@@ -476,19 +475,11 @@ function wrapTextLines(
   return lines;
 }
 
-// Splits chapter words into natural, readable 11-13 word caption beats so EVERY word is seen clearly
-interface CaptionPage {
-  startWord: number;
-  endWord: number; // exclusive
-  words: string[];
-}
-
 function buildCaptionPages(words: string[], maxWordsPerPage = 12): CaptionPage[] {
   const pages: CaptionPage[] = [];
   let start = 0;
   while (start < words.length) {
     let end = Math.min(words.length, start + maxWordsPerPage);
-    // Prefer breaking cleanly right after a sentence/clause punctuation mark near the end of chunk
     if (end < words.length) {
       for (let k = end - 1; k >= Math.max(start + 6, end - 5); k--) {
         if (/[.!?…,;—]$/.test(words[k])) {
@@ -501,6 +492,91 @@ function buildCaptionPages(words: string[], maxWordsPerPage = 12): CaptionPage[]
     start = end;
   }
   return pages;
+}
+
+// Compute ALL headline wraps & caption word coordinates ONCE per chapter (zero measureText per frame)
+function precomputeChapterLayouts(ctx: CanvasRenderingContext2D): PrecomputedChapterLayout[] {
+  return CINEMA_SCENES.map((scene) => {
+    ctx.font = '800 38px system-ui, -apple-system, sans-serif';
+    const titleLines = wrapTextLines(ctx, scene.title, 540).slice(0, 2);
+
+    const boxX = 64;
+    const boxY = titleLines.length > 1 ? 334 : 300;
+    const boxW = 556;
+    const boxH = 212;
+    const innerMaxW = boxW - 56;
+
+    const allWords = scene.narration.split(/\s+/).filter(Boolean);
+    const rawPages = buildCaptionPages(allWords, 12);
+
+    const pages: PrecomputedCaptionPageLayout[] = rawPages.map((page) => {
+      const wrapForSize = (fontSize: number) => {
+        ctx.font = `600 ${fontSize}px system-ui, -apple-system, sans-serif`;
+        const sW = ctx.measureText(' ').width + 1;
+        const rows: Array<Array<{ word: string; globalIdx: number; w: number }>> = [[]];
+        let rW = 0;
+        page.words.forEach((word, localIdx) => {
+          const wWidth = ctx.measureText(word).width;
+          const row = rows[rows.length - 1];
+          if (row.length > 0 && rW + sW + wWidth > innerMaxW) {
+            rows.push([{ word, globalIdx: page.startWord + localIdx, w: wWidth }]);
+            rW = wWidth;
+          } else {
+            rW = row.length === 0 ? wWidth : rW + sW + wWidth;
+            row.push({ word, globalIdx: page.startWord + localIdx, w: wWidth });
+          }
+        });
+        return { rows, spaceW: sW };
+      };
+
+      let fontSize = 25;
+      let { rows: wrappedRows, spaceW } = wrapForSize(fontSize);
+      if (wrappedRows.length > 3) {
+        fontSize = 21;
+        ({ rows: wrappedRows, spaceW } = wrapForSize(fontSize));
+      }
+
+      const lineHeight = fontSize >= 25 ? 39 : 31;
+      const totalTextH = wrappedRows.length * lineHeight;
+      const startY = boxY + 26 + (boxH - 64 - totalTextH) / 2 + fontSize;
+      const placed: PlacedWord[] = [];
+      wrappedRows.forEach((row, rIdx) => {
+        let cursorX = boxX + 28;
+        row.forEach((item) => {
+          placed.push({
+            word: item.word,
+            globalIdx: item.globalIdx,
+            x: cursorX,
+            y: startY + rIdx * lineHeight,
+            w: item.w,
+          });
+          cursorX += item.w + spaceW;
+        });
+      });
+
+      return {
+        startWord: page.startWord,
+        endWord: page.endWord,
+        fontSize,
+        placed,
+      };
+    });
+
+    const dotSpacing = 12;
+    const dotsStartX = boxX + boxW - 28 - (pages.length - 1) * dotSpacing;
+    const dotY = boxY + boxH - 18;
+
+    return {
+      titleLines,
+      boxX,
+      boxY,
+      boxW,
+      boxH,
+      dotY,
+      dotsStartX,
+      pages,
+    };
+  });
 }
 
 function seededRandom(seed: number): () => number {
@@ -516,6 +592,13 @@ function seededRandom(seed: number): () => number {
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
     window.setTimeout(resolve, ms);
+  });
+}
+
+// Fast cooperative yield so the page NEVER freezes and Cancel always reacts instantly
+function yieldToBrowser(): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, 0);
   });
 }
 
@@ -546,6 +629,7 @@ interface MixedAudioResult {
   totalFrames: number;
 }
 
+// Strided envelope extraction (~12x faster with identical smooth waveform response)
 function computeSpeechEnvelope(
   sceneBuffers: AudioBuffer[],
   timeline: TimelineEntry[],
@@ -554,24 +638,30 @@ function computeSpeechEnvelope(
 ): Float32Array {
   const out = new Float32Array(totalFrames);
   let smooth = 0;
+  let hintIdx = 0;
   for (let fi = 0; fi < totalFrames; fi++) {
     const t = fi / fps;
-    const entry = timeline.find((e) => t >= e.audioStart && t < e.audioEnd);
+    while (hintIdx < timeline.length - 1 && t >= timeline[hintIdx].end) {
+      hintIdx++;
+    }
+    const candidate = timeline[hintIdx];
     let target = 0;
-    if (entry) {
-      const buf = sceneBuffers[entry.sceneIdx];
+    if (candidate && t >= candidate.audioStart && t < candidate.audioEnd) {
+      const buf = sceneBuffers[candidate.sceneIdx];
       const sr = buf.sampleRate;
-      const startSample = Math.max(0, Math.floor((t - entry.audioStart) * sr));
+      const startSample = Math.max(0, Math.floor((t - candidate.audioStart) * sr));
       const win = Math.max(1, Math.floor(sr / fps));
       const endSample = Math.min(buf.length, startSample + win);
+      const stride = Math.max(1, Math.floor((endSample - startSample) / 140));
       const ch = buf.getChannelData(0);
       let sumSq = 0;
-      const count = Math.max(1, endSample - startSample);
-      for (let s = startSample; s < endSample; s++) {
+      let count = 0;
+      for (let s = startSample; s < endSample; s += stride) {
         const v = ch[s];
         sumSq += v * v;
+        count++;
       }
-      const rms = Math.sqrt(sumSq / count);
+      const rms = count > 0 ? Math.sqrt(sumSq / count) : 0;
       target = clamp01(rms * 4.4);
     }
     smooth += (target - smooth) * 0.36;
@@ -589,18 +679,76 @@ function computeMixedEnvelope(buffer: AudioBuffer, totalFrames: number, fps: num
   for (let fi = 0; fi < totalFrames; fi++) {
     const startSample = Math.min(buffer.length, Math.floor((fi * sr) / fps));
     const endSample = Math.min(buffer.length, Math.floor(((fi + 1) * sr) / fps));
-    const count = Math.max(1, endSample - startSample);
+    const stride = Math.max(1, Math.floor((endSample - startSample) / 140));
     let sumSq = 0;
-    for (let s = startSample; s < endSample; s++) {
+    let count = 0;
+    for (let s = startSample; s < endSample; s += stride) {
       const m = 0.5 * (ch0[s] + ch1[s]);
       sumSq += m * m;
+      count++;
     }
-    const rms = Math.sqrt(sumSq / count);
+    const rms = count > 0 ? Math.sqrt(sumSq / count) : 0;
     const target = clamp01(rms * 4.0);
     smooth += (target - smooth) * 0.34;
     out[fi] = smooth;
   }
   return out;
+}
+
+async function fetchWithTimeout(
+  url: string,
+  timeoutMs: number,
+  parentSignal?: AbortSignal
+): Promise<Response> {
+  const ctrl = new AbortController();
+  const timer = window.setTimeout(() => ctrl.abort(), timeoutMs);
+  const onParentAbort = () => ctrl.abort();
+  parentSignal?.addEventListener('abort', onParentAbort, { once: true });
+  try {
+    return await fetch(url, { signal: ctrl.signal });
+  } finally {
+    window.clearTimeout(timer);
+    parentSignal?.removeEventListener('abort', onParentAbort);
+  }
+}
+
+async function fetchChapterAudioBytes(
+  sceneId: number,
+  style: NarratorStyle,
+  signal?: AbortSignal
+): Promise<ArrayBuffer> {
+  // Always try instant bundled static MP3s first; only query live TTS with a short timeout
+  const candidates =
+    style === 'storyteller'
+      ? [
+          { url: `/story-audio/scene-${sceneId}-storyteller.mp3`, timeout: 12000 },
+          { url: `/api/story/audio/${sceneId}?style=storyteller`, timeout: 5000 },
+        ]
+      : [
+          { url: `/story-audio/scene-${sceneId}-${encodeURIComponent(style)}.mp3`, timeout: 5000 },
+          { url: `/api/story/audio/${sceneId}?style=${encodeURIComponent(style)}`, timeout: 3500 },
+          { url: `/story-audio/scene-${sceneId}-storyteller.mp3`, timeout: 12000 },
+        ];
+
+  let lastErrMsg = `Could not load narration audio for chapter ${sceneId}.`;
+  for (const c of candidates) {
+    if (signal?.aborted) throw new Error('Export cancelled.');
+    try {
+      const r = await fetchWithTimeout(c.url, c.timeout, signal);
+      const ct = (r.headers.get('content-type') || '').toLowerCase();
+      if (r.ok && !ct.includes('text/html')) {
+        const buf = await r.arrayBuffer();
+        if (buf.byteLength > 1000) return buf;
+      } else if (!r.ok && c.url.startsWith('/api/')) {
+        const errBody = (await r.json().catch(() => null)) as { error?: string } | null;
+        if (errBody?.error) lastErrMsg = errBody.error;
+      }
+    } catch {
+      if (signal?.aborted) throw new Error('Export cancelled.');
+      // Try next candidate cleanly
+    }
+  }
+  throw new Error(lastErrMsg);
 }
 
 async function renderMixedAudioOffline(params: {
@@ -636,7 +784,6 @@ async function renderMixedAudioOffline(params: {
   masterGain.gain.value = 1.0;
   masterGain.connect(mixCtx.destination);
 
-  // Optional serene built-in ambient harmonic pad (ducked cleanly during narration)
   if (includeAmbientPad && !customMusicBuffer) {
     const padGain = mixCtx.createGain();
     padGain.gain.setValueAtTime(0.001, 0);
@@ -647,7 +794,6 @@ async function renderMixedAudioOffline(params: {
     padGain.gain.exponentialRampToValueAtTime(0.0005, totalDuration);
     padGain.connect(masterGain);
 
-    // Warm D-major pentatonic harmonic bed
     const pitches = [73.42, 110.0, 146.83, 185.0, 220.0];
     pitches.forEach((freq) => {
       const osc = mixCtx.createOscillator();
@@ -659,7 +805,6 @@ async function renderMixedAudioOffline(params: {
     });
   }
 
-  // Optional user-supplied theme song (looped, 16% intro/outro, ducked to 8% during narration)
   if (customMusicBuffer) {
     const musicSource = mixCtx.createBufferSource();
     musicSource.buffer = customMusicBuffer;
@@ -667,7 +812,7 @@ async function renderMixedAudioOffline(params: {
 
     const musicGain = mixCtx.createGain();
     const baseVol = Math.max(0.02, Math.min(0.6, musicVolume));
-    const duckVol = Math.max(0.015, Math.min(baseVol * 0.5, 0.12));
+    const duckVol = Math.max(0.015, Math.min(baseVol * 0.5, 0.16));
 
     musicGain.gain.setValueAtTime(0.001, 0);
     musicGain.gain.linearRampToValueAtTime(baseVol, 1.2);
@@ -682,7 +827,6 @@ async function renderMixedAudioOffline(params: {
     musicSource.stop(totalDuration);
   }
 
-  // Schedule each studio narration chapter WAV at its exact offset
   timeline.forEach((entry) => {
     const src = mixCtx.createBufferSource();
     src.buffer = sceneBuffers[entry.sceneIdx];
@@ -702,40 +846,31 @@ async function renderMixedAudioOffline(params: {
   };
 }
 
-interface WebCodecsSupportResult {
-  supported: boolean;
-  videoConfig: VideoEncoderConfig | null;
-  audioConfig: AudioEncoderConfig | null;
+interface WebCodecsConfigPair {
+  videoConfig: VideoEncoderConfig;
+  audioConfig: AudioEncoderConfig;
+  webmVideoCodec?: 'V_VP8' | 'V_VP9';
 }
 
-async function detectWebCodecsMp4Support(
+async function detectMp4WebCodecs(
   width: number,
   height: number,
   fps: number,
+  bitrate: number,
   sampleRate: number
-): Promise<WebCodecsSupportResult> {
+): Promise<WebCodecsConfigPair | null> {
   if (
     typeof VideoEncoder === 'undefined' ||
     typeof AudioEncoder === 'undefined' ||
     typeof VideoFrame === 'undefined' ||
     typeof AudioData === 'undefined'
   ) {
-    return { supported: false, videoConfig: null, audioConfig: null };
+    return null;
   }
 
   const audioCandidates: AudioEncoderConfig[] = [
-    {
-      codec: 'mp4a.40.2',
-      numberOfChannels: 2,
-      sampleRate,
-      bitrate: 128_000,
-    },
-    {
-      codec: 'mp4a.40.2',
-      numberOfChannels: 2,
-      sampleRate,
-      bitrate: 96_000,
-    },
+    { codec: 'mp4a.40.2', numberOfChannels: 2, sampleRate, bitrate: 128_000 },
+    { codec: 'mp4a.40.2', numberOfChannels: 2, sampleRate, bitrate: 96_000 },
   ];
 
   let supportedAudio: AudioEncoderConfig | null = null;
@@ -746,60 +881,119 @@ async function detectWebCodecsMp4Support(
         supportedAudio = check.config || cfg;
         break;
       }
-    } catch {
-      // Try next AAC config
-    }
+    } catch {}
   }
-  if (!supportedAudio) {
-    return { supported: false, videoConfig: null, audioConfig: null };
-  }
+  if (!supportedAudio) return null;
 
-  const h264Codecs = ['avc1.640028', 'avc1.4d0028', 'avc1.42002a', 'avc1.42E028'];
-  let supportedVideo: VideoEncoderConfig | null = null;
-  for (const codec of h264Codecs) {
-    const variants: VideoEncoderConfig[] = [
-      {
-        codec,
-        width,
-        height,
-        bitrate: 4_500_000,
-        bitrateMode: 'variable',
-        framerate: fps,
-        latencyMode: 'quality',
-        avc: { format: 'avc' },
-      },
-      {
-        codec,
-        width,
-        height,
-        bitrate: 4_200_000,
-        framerate: fps,
-        avc: { format: 'avc' },
-      },
-    ];
-    for (const cfg of variants) {
-      try {
-        const check = await VideoEncoder.isConfigSupported(cfg);
-        if (check.supported) {
-          supportedVideo = { ...(check.config || cfg), avc: { format: 'avc' } };
-          break;
-        }
-      } catch {
-        // Try next H.264 profile/variant
+  const h264Codecs =
+    width <= 1280
+      ? ['avc1.42E01F', 'avc1.42001f', 'avc1.4d0028', 'avc1.640028']
+      : ['avc1.4d0028', 'avc1.640028', 'avc1.42002a', 'avc1.42E028'];
+
+  const hwModes: HardwareAcceleration[] = ['prefer-hardware', 'no-preference'];
+
+  for (const hw of hwModes) {
+    for (const codec of h264Codecs) {
+      const variants: VideoEncoderConfig[] = [
+        {
+          codec,
+          width,
+          height,
+          bitrate,
+          framerate: fps,
+          latencyMode: 'realtime',
+          hardwareAcceleration: hw,
+          avc: { format: 'avc' },
+        },
+        {
+          codec,
+          width,
+          height,
+          bitrate,
+          framerate: fps,
+          avc: { format: 'avc' },
+        },
+      ];
+      for (const cfg of variants) {
+        try {
+          const check = await VideoEncoder.isConfigSupported(cfg);
+          if (check.supported) {
+            return {
+              videoConfig: { ...(check.config || cfg), avc: { format: 'avc' } },
+              audioConfig: supportedAudio,
+            };
+          }
+        } catch {}
       }
     }
-    if (supportedVideo) break;
+  }
+  return null;
+}
+
+async function detectWebmWebCodecs(
+  width: number,
+  height: number,
+  fps: number,
+  bitrate: number,
+  sampleRate: number
+): Promise<WebCodecsConfigPair | null> {
+  if (
+    typeof VideoEncoder === 'undefined' ||
+    typeof AudioEncoder === 'undefined' ||
+    typeof VideoFrame === 'undefined' ||
+    typeof AudioData === 'undefined'
+  ) {
+    return null;
   }
 
-  if (!supportedVideo) {
-    return { supported: false, videoConfig: null, audioConfig: null };
+  let supportedAudio: AudioEncoderConfig | null = null;
+  for (const br of [128_000, 96_000]) {
+    try {
+      const cfg: AudioEncoderConfig = {
+        codec: 'opus',
+        numberOfChannels: 2,
+        sampleRate,
+        bitrate: br,
+      };
+      const check = await AudioEncoder.isConfigSupported(cfg);
+      if (check.supported) {
+        supportedAudio = check.config || cfg;
+        break;
+      }
+    } catch {}
   }
+  if (!supportedAudio) return null;
 
-  return {
-    supported: true,
-    videoConfig: supportedVideo,
-    audioConfig: supportedAudio,
-  };
+  // Prefer VP8 first — dramatically faster software encoding than VP9 with great quality
+  const candidates: Array<{ codec: string; muxCodec: 'V_VP8' | 'V_VP9' }> = [
+    { codec: 'vp8', muxCodec: 'V_VP8' },
+    { codec: 'vp09.00.10.08', muxCodec: 'V_VP9' },
+  ];
+
+  for (const c of candidates) {
+    for (const hw of ['prefer-hardware', 'no-preference'] as HardwareAcceleration[]) {
+      try {
+        const cfg: VideoEncoderConfig = {
+          codec: c.codec,
+          width,
+          height,
+          bitrate,
+          framerate: fps,
+          latencyMode: 'realtime',
+          hardwareAcceleration: hw,
+        };
+        const check = await VideoEncoder.isConfigSupported(cfg);
+        if (check.supported) {
+          return {
+            videoConfig: check.config || cfg,
+            audioConfig: supportedAudio,
+            webmVideoCodec: c.muxCodec,
+          };
+        }
+      } catch {}
+    }
+  }
+  return null;
 }
 
 interface Particle3D {
@@ -818,6 +1012,7 @@ export async function exportAnimatedStoryVideo(
 ): Promise<VideoExportResult> {
   const {
     style,
+    quality = 'fast',
     includeAmbientPad,
     customMusicFile = null,
     musicVolume = 0.34,
@@ -825,13 +1020,17 @@ export async function exportAnimatedStoryVideo(
     onProgress,
   } = options;
 
+  const isHD = quality === 'hd';
   const W = 1280;
   const H = 720;
-  const OUTPUT_W = 1920;
-  const OUTPUT_H = 1080;
+  const OUTPUT_W = isHD ? 1920 : 1280;
+  const OUTPUT_H = isHD ? 1080 : 720;
   const SCALE_X = OUTPUT_W / W;
   const SCALE_Y = OUTPUT_H / H;
-  const FPS = 30;
+  const FPS = isHD ? 30 : 24;
+  const VIDEO_BITRATE = isHD ? 4_200_000 : 2_600_000;
+  const RESOLUTION_LABEL = isHD ? '1920 × 1080 HD' : '1280 × 720 HD';
+  const FILE_TAG = isHD ? '1080p' : '720p';
   const SAMPLE_RATE = 48000;
   const FRAME_DURATION_US = Math.round(1_000_000 / FPS);
 
@@ -840,20 +1039,17 @@ export async function exportAnimatedStoryVideo(
   canvas.height = OUTPUT_H;
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) {
-    throw new Error('Could not initialize 1080p video renderer.');
-  }
-
-  // Wait for custom web fonts (display & Arabic) before rendering frame 1
-  if (typeof document !== 'undefined' && document.fonts?.ready) {
-    try {
-      await document.fonts.ready;
-    } catch {
-      // Proceed with fallback system fonts if font loading fails
-    }
+    throw new Error('Could not initialize video renderer in this browser.');
   }
 
   if (typeof OfflineAudioContext === 'undefined') {
     throw new Error('Audio mixing is not supported in this browser. Try Chrome, Edge, or Firefox.');
+  }
+
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    try {
+      await Promise.race([document.fonts.ready, sleep(600)]);
+    } catch {}
   }
 
   onProgress?.({
@@ -861,88 +1057,98 @@ export async function exportAnimatedStoryVideo(
     percent: 4,
     currentScene: 0,
     totalScenes: CINEMA_SCENES.length,
-    label: 'Loading 1080p storybook scenes…',
+    label: 'Preparing sanctuary scenes & audio…',
   });
 
-  const iconImg = await loadImage(MUSLIM_HABIBI_APP_ICON);
-
-  // Pre-render all bespoke static scene backdrops ONCE for blazing-fast 1080p rendering
-  const introBackdrop = buildStaticSceneBackdrop(-1, W, H);
-  const chapterBackdrops = CINEMA_SCENES.map((_, idx) => buildStaticSceneBackdrop(idx, W, H));
-
+  await yieldToBrowser();
   if (signal?.aborted) throw new Error('Export cancelled.');
 
-  // Decode all chapter WAVs using a lightweight OfflineAudioContext (zero live hardware lock)
-  const decodeCtx = new OfflineAudioContext(1, 1, SAMPLE_RATE);
-  const sceneBuffers: AudioBuffer[] = [];
+  // Pre-build cached gradients, glow orb sprite, icon, and chapter text layouts
+  const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+  bgGrad.addColorStop(0, '#02100b');
+  bgGrad.addColorStop(0.5, '#062118');
+  bgGrad.addColorStop(1, '#03120c');
+
+  const leftScrim = ctx.createLinearGradient(0, 0, W * 0.58, 0);
+  leftScrim.addColorStop(0, 'rgba(3, 18, 13, 0.62)');
+  leftScrim.addColorStop(0.75, 'rgba(4, 24, 17, 0.28)');
+  leftScrim.addColorStop(1, 'rgba(4, 24, 17, 0)');
+
+  const progGrad = ctx.createLinearGradient(72, 0, W - 72, 0);
+  progGrad.addColorStop(0, '#34d399');
+  progGrad.addColorStop(0.5, '#dfb15b');
+  progGrad.addColorStop(1, '#fce09b');
+
+  const waveBarGrad = ctx.createLinearGradient(0, H - 116, 0, H - 72);
+  waveBarGrad.addColorStop(0, '#fce09b');
+  waveBarGrad.addColorStop(0.55, '#dfb15b');
+  waveBarGrad.addColorStop(1, 'rgba(52, 211, 153, 0.55)');
+
+  const glowSprite = buildGlowOrbSprite(48);
+  const welcomeAssets = buildWelcomeSceneAssets();
+  const chapterLayouts = precomputeChapterLayouts(ctx);
+
+  // Fetch icon + ALL 9 chapter audio files + optional custom music IN PARALLEL!
+  const decodeCtx = new OfflineAudioContext(1, 2, SAMPLE_RATE);
+
+  const iconPromise = loadImage(MUSLIM_HABIBI_APP_ICON);
+  let loadedCount = 0;
+  const audioBuffersPromise = Promise.all(
+    CINEMA_SCENES.map(async (scene) => {
+      const bytes = await fetchChapterAudioBytes(scene.id, style, signal);
+      const decoded = await decodeCtx.decodeAudioData(bytes.slice(0));
+      loadedCount++;
+      onProgress?.({
+        phase: 'preparing',
+        percent: 6 + Math.round((loadedCount / CINEMA_SCENES.length) * 20),
+        currentScene: loadedCount,
+        totalScenes: CINEMA_SCENES.length,
+        label: `Loaded audio ${loadedCount} of ${CINEMA_SCENES.length}…`,
+      });
+      return decoded;
+    })
+  );
+
+  const customMusicPromise = customMusicFile
+    ? customMusicFile
+        .arrayBuffer()
+        .then((bytes) => decodeCtx.decodeAudioData(bytes.slice(0)))
+        .catch(() => {
+          throw new Error(
+            'Could not read your uploaded audio file. Please pick a standard MP3, WAV, or M4A file.'
+          );
+        })
+    : Promise.resolve(null);
+
+  // Pre-render static backdrops one by one yielding between scenes so the UI never freezes
+  const introBackdrop = buildStaticSceneBackdrop(-1, W, H);
+  await yieldToBrowser();
+  const chapterBackdrops: HTMLCanvasElement[] = [];
   for (let i = 0; i < CINEMA_SCENES.length; i++) {
     if (signal?.aborted) throw new Error('Export cancelled.');
-    const scene = CINEMA_SCENES[i];
-    onProgress?.({
-      phase: 'preparing',
-      percent: 8 + Math.round(((i + 1) / CINEMA_SCENES.length) * 24),
-      currentScene: i + 1,
-      totalScenes: CINEMA_SCENES.length,
-      label: `Preparing chapter ${i + 1} of ${CINEMA_SCENES.length} studio audio…`,
-    });
-
-    const fetchChapterAudioBytes = async (sceneId: number): Promise<ArrayBuffer> => {
-      const candidates = [
-        `/story-audio/scene-${sceneId}-${encodeURIComponent(style)}.mp3`,
-        `/api/story/audio/${sceneId}?style=${encodeURIComponent(style)}`,
-        `/story-audio/scene-${sceneId}-storyteller.mp3`,
-      ];
-      let lastErrMsg = `Could not load narration audio for chapter ${sceneId}.`;
-      for (const candidateUrl of candidates) {
-        try {
-          const r = await fetch(candidateUrl);
-          const ct = (r.headers.get('content-type') || '').toLowerCase();
-          if (r.ok && !ct.includes('text/html')) {
-            const buf = await r.arrayBuffer();
-            if (buf.byteLength > 1000) return buf;
-          } else if (!r.ok && candidateUrl.startsWith('/api/')) {
-            const errBody = (await r.json().catch(() => null)) as { error?: string } | null;
-            if (errBody?.error) lastErrMsg = errBody.error;
-          }
-        } catch {
-          // Try next candidate
-        }
-      }
-      throw new Error(lastErrMsg);
-    };
-
-    const arrayBuf = await fetchChapterAudioBytes(scene.id);
-    const decoded = await decodeCtx.decodeAudioData(arrayBuf.slice(0));
-    sceneBuffers.push(decoded);
+    chapterBackdrops.push(buildStaticSceneBackdrop(CINEMA_SCENES[i].id - 1, W, H));
+    await yieldToBrowser();
   }
 
-  // Optional custom user music file
-  let customMusicBuffer: AudioBuffer | null = null;
-  if (customMusicFile) {
-    onProgress?.({
-      phase: 'preparing',
-      percent: 34,
-      currentScene: CINEMA_SCENES.length,
-      totalScenes: CINEMA_SCENES.length,
-      label: 'Blending your theme song audio…',
-    });
-    const musicBytes = await customMusicFile.arrayBuffer();
-    customMusicBuffer = await decodeCtx.decodeAudioData(musicBytes.slice(0));
-  }
+  const [iconImg, sceneBuffers, customMusicBuffer] = await Promise.all([
+    iconPromise,
+    audioBuffersPromise,
+    customMusicPromise,
+  ]);
 
   if (signal?.aborted) throw new Error('Export cancelled.');
 
-  // Compute exact chapter timeline (brisk intro + 8 chapters + outro)
-  const INTRO_SEC = 1.9;
-  const SCENE_GAP_SEC = 0.32;
-  const OUTRO_SEC = 2.2;
+  // Compute exact timeline (4.2s 3D welcoming opener so flying cast lands smoothly)
+  const INTRO_SEC = 4.2;
+  const SCENE_GAP_SEC = 0.28;
+  const OUTRO_SEC = 2.0;
 
   const timeline: TimelineEntry[] = [];
   let cursor = INTRO_SEC;
   for (let i = 0; i < CINEMA_SCENES.length; i++) {
     const dur = sceneBuffers[i].duration;
     const start = cursor;
-    const audioStart = start + 0.12;
+    const audioStart = start + 0.1;
     const audioEnd = audioStart + dur;
     const end = audioEnd + SCENE_GAP_SEC;
     timeline.push({ sceneIdx: i, start, audioStart, audioEnd, end });
@@ -950,14 +1156,14 @@ export async function exportAnimatedStoryVideo(
   }
   const TOTAL_DURATION = cursor + OUTRO_SEC;
 
-  // Render full mixed 48kHz stereo soundtrack offline (takes < 1 second, zero clock drift)
   onProgress?.({
     phase: 'preparing',
-    percent: 36,
+    percent: 30,
     currentScene: CINEMA_SCENES.length,
     totalScenes: CINEMA_SCENES.length,
     label: 'Mastering stereo soundtrack…',
   });
+  await yieldToBrowser();
 
   const mixedAudio = await renderMixedAudioOffline({
     sceneBuffers,
@@ -974,58 +1180,52 @@ export async function exportAnimatedStoryVideo(
 
   if (signal?.aborted) throw new Error('Export cancelled.');
 
-  // Deterministic 3D floating golden orbs & faceted diamond sparkles across depth
+  // Lightweight deterministic 3D floating sparkles (zero per-frame allocations)
   const rand = seededRandom(202607);
-  const particles: Particle3D[] = Array.from({ length: 68 }, (_, idx) => ({
+  const particles: Particle3D[] = Array.from({ length: 42 }, (_, idx) => ({
     x: (rand() - 0.5) * 1450,
     y: (rand() - 0.5) * 860,
     z: (rand() - 0.5) * 460,
-    r: 2.2 + rand() * 4.4,
-    speedY: 22 + rand() * 38,
-    spin: (rand() - 0.5) * 2.2,
+    r: 2.2 + rand() * 4.0,
+    speedY: 22 + rand() * 34,
+    spin: (rand() - 0.5) * 2.0,
     phase: rand() * Math.PI * 2,
     isDiamond: idx % 3 === 0,
   }));
 
   const draw3DParticles = (t: number, energy: number, alpha = 1) => {
     ctx.save();
-    const sorted = particles
-      .map((p) => {
-        const yWrapped = (((p.y - t * p.speedY + 430) % 860) + 860) % 860 - 430;
-        const xDrift = p.x + Math.sin(t * 0.65 + p.phase) * 32;
-        const zOrbit = p.z + Math.cos(t * 0.5 + p.phase) * 44;
-        const proj = project3D({ x: xDrift, y: yWrapped, z: zOrbit }, W / 2, H / 2);
-        return { p, proj };
-      })
-      .sort((a, b) => b.proj.z - a.proj.z);
-
-    for (const { p, proj } of sorted) {
-      const depthAlpha = clamp01(0.18 + ((260 - proj.z) / 520) * 0.62) * alpha;
-      const size = p.r * proj.scale * (1 + energy * 0.35);
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      const yWrapped = ((((p.y - t * p.speedY + 430) % 860) + 860) % 860) - 430;
+      const xDrift = p.x + Math.sin(t * 0.65 + p.phase) * 28;
+      const zOrbit = p.z + Math.cos(t * 0.5 + p.phase) * 40;
+      const denom = Math.max(40, 520 + zOrbit);
+      const scale = 560 / denom;
+      const px = W / 2 + xDrift * scale;
+      const py = H / 2 + yWrapped * scale;
+      const size = p.r * scale * (1 + energy * 0.25);
       if (size < 0.8) continue;
 
+      const depthAlpha = clamp01(0.18 + ((260 - zOrbit) / 520) * 0.58) * alpha;
       if (p.isDiamond) {
         ctx.save();
-        ctx.translate(proj.x, proj.y);
+        ctx.translate(px, py);
         ctx.rotate(t * p.spin + p.phase);
-        ctx.fillStyle = `rgba(252, 224, 155, ${depthAlpha * 0.9})`;
+        ctx.fillStyle = `rgba(252, 224, 155, ${depthAlpha * 0.88})`;
         ctx.beginPath();
-        ctx.moveTo(0, -size * 1.4);
-        ctx.lineTo(size * 0.95, 0);
-        ctx.lineTo(0, size * 1.4);
-        ctx.lineTo(-size * 0.95, 0);
+        ctx.moveTo(0, -size * 1.35);
+        ctx.lineTo(size * 0.9, 0);
+        ctx.lineTo(0, size * 1.35);
+        ctx.lineTo(-size * 0.9, 0);
         ctx.closePath();
         ctx.fill();
         ctx.restore();
       } else {
-        ctx.fillStyle = `rgba(223, 177, 91, ${depthAlpha * 0.24})`;
-        ctx.beginPath();
-        ctx.arc(proj.x, proj.y, size * 2.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = `rgba(255, 244, 200, ${depthAlpha * 0.9})`;
-        ctx.beginPath();
-        ctx.arc(proj.x, proj.y, size * 0.95, 0, Math.PI * 2);
-        ctx.fill();
+        const gs = size * 3.0;
+        ctx.globalAlpha = depthAlpha * 0.95;
+        ctx.drawImage(glowSprite, px - gs, py - gs, gs * 2, gs * 2);
+        ctx.globalAlpha = 1;
       }
     }
     ctx.restore();
@@ -1044,21 +1244,18 @@ export async function exportAnimatedStoryVideo(
     if (!iconImg) return;
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.translate(cx, cy);
-
-    const floatY = Math.sin(t * 2.2) * 8;
-    ctx.translate(0, floatY);
-
+    ctx.translate(cx, cy + Math.sin(t * 2.2) * 8);
     const scaleX = Math.max(0.2, Math.abs(Math.cos(tiltAngle)));
     const s = bounceScale * (1 + energy * 0.08);
     ctx.scale(scaleX * s, s);
 
-    const haloR = size * (0.78 + energy * 0.22);
+    const haloR = Math.max(0.1, size * (0.76 + energy * 0.2));
     ctx.fillStyle = 'rgba(252, 224, 155, 0.14)';
     ctx.beginPath();
     ctx.arc(0, 0, haloR, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
     ctx.beginPath();
     ctx.ellipse(0, size * 0.56, size * 0.34, size * 0.08, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -1069,145 +1266,54 @@ export async function exportAnimatedStoryVideo(
 
   const drawGoldenSweepWipe = (progress: number) => {
     if (progress <= 0 || progress >= 1) return;
-    const x = -320 + progress * (W + 640);
-    const alpha = Math.sin(progress * Math.PI) * 0.38;
+    const x = -280 + progress * (W + 560);
+    const alpha = Math.sin(progress * Math.PI) * 0.34;
     ctx.save();
-    const grad = ctx.createLinearGradient(x - 140, 0, x + 140, 0);
-    grad.addColorStop(0, 'rgba(252, 224, 155, 0)');
-    grad.addColorStop(0.5, `rgba(252, 224, 155, ${alpha})`);
-    grad.addColorStop(1, 'rgba(52, 211, 153, 0)');
-    ctx.fillStyle = grad;
+    ctx.fillStyle = `rgba(252, 224, 155, ${alpha})`;
     ctx.transform(1, 0, -0.32, 1, 0, 0);
-    ctx.fillRect(x - 140, -40, 280, H + 80);
+    ctx.fillRect(x - 100, -40, 200, H + 80);
     ctx.restore();
   };
 
   const freqData = new Uint8Array(64);
+  let activeTimelineHint = 0;
 
   const drawFrameAtTime = (t: number, smoothEnergy: number, speechEnergy: number) => {
     fillSynthSpectrum(freqData, Math.max(smoothEnergy, speechEnergy * 0.9), t);
 
     ctx.save();
-    ctx.scale(SCALE_X, SCALE_Y);
+    if (SCALE_X !== 1 || SCALE_Y !== 1) {
+      ctx.scale(SCALE_X, SCALE_Y);
+    }
 
-    // Deep emerald sanctuary sky gradient
-    const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#02100b');
-    bg.addColorStop(0.5, '#062118');
-    bg.addColorStop(1, '#03120c');
-    ctx.fillStyle = bg;
+    ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
     if (t < INTRO_SEC) {
-      // -----------------------------------------------------------------
-      // INTRO: Lush Garden Courtyard + Fountain + Bouncing Emblem + Guide
-      // -----------------------------------------------------------------
-      const p = clamp01(t / 1.05);
-      const fadeOut = t > INTRO_SEC - 0.5 ? Math.max(0, (INTRO_SEC - t) / 0.5) : 1;
-      const alpha = easeOutCubic(Math.min(1, t / 0.45)) * fadeOut;
-
-      ctx.drawImage(introBackdrop, 0, 0, W, H);
-
-      draw3DExtrudedStar(
+      drawHabibiWelcomeScene3D({
         ctx,
-        W / 2,
-        H / 2 - 54,
-        148,
-        32,
-        0.35 + Math.sin(t * 1.1) * 0.28,
-        t * 0.9,
-        t * 0.2,
-        0.36 * alpha,
-        easeOutBack(p, 1.5) * (1 + smoothEnergy * 0.12)
-      );
-      draw3DAstrolabeRings(ctx, W / 2, H / 2 - 54, 142, t, 0.72 * alpha, easeOutBack(p, 1.2));
-      draw3DParticles(t, smoothEnergy, alpha * 0.85);
-      drawAnimatedSceneOverlays(ctx, -1, W, H, t, alpha);
-
-      const introWalkP = clamp01(t / 1.9);
-      const introGuideX = 145 + (270 - 145) * easeOutCubic(introWalkP);
-      drawCharacter(ctx, {
-        role: 'guide',
-        x: introGuideX,
-        y: H - 56,
-        scale: 1.04,
-        facing: 1,
-        isWalking: t < 1.9,
-        walkCycle: t * 6.8,
-        talkEnergy: speechEnergy,
+        W,
+        H,
         t,
-        holdingPhone: true,
-        phoneSceneIdx: 0,
-      });
-      drawCharacter(ctx, {
-        role: 'kid-boy',
-        x: W - 220,
-        y: H - 64,
-        scale: 1.04,
-        facing: -1,
-        t,
-        wave: true,
-        nod: 1.0,
-      });
-
-      const emblemBounce = easeOutBounce(clamp01(t / 0.95));
-      const emblemTilt = (1 - easeOutCubic(clamp01(t / 1.0))) * Math.PI * 1.2;
-      draw3DFlipEmblem(
-        W / 2,
-        H / 2 - 128 + (1 - emblemBounce) * -120,
-        154,
-        t,
-        0.6 + emblemBounce * 0.4,
-        emblemTilt,
+        introSec: INTRO_SEC,
         smoothEnergy,
-        alpha
-      );
-
-      const titleBounce = easeOutBack(clamp01((t - 0.35) / 0.65), 1.9);
-      const subBounce = easeOutBack(clamp01((t - 0.65) / 0.65), 1.6);
-
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.textAlign = 'center';
-
-      ctx.save();
-      ctx.translate(W / 2, H / 2 + 12 + (1 - titleBounce) * 32);
-      ctx.scale(0.85 + 0.15 * titleBounce, 0.85 + 0.15 * titleBounce);
-      ctx.fillStyle = '#fce09b';
-      ctx.font = '500 30px Georgia, serif';
-      ctx.fillText('بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ', 0, 0);
-      ctx.restore();
-
-      ctx.save();
-      ctx.translate(W / 2, H / 2 + 88 + (1 - titleBounce) * 44);
-      ctx.scale(0.75 + 0.25 * titleBounce, 0.75 + 0.25 * titleBounce);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-      ctx.font = '800 66px system-ui, -apple-system, sans-serif';
-      ctx.fillText('Muslim Habibi', 0, 4);
-      ctx.fillStyle = '#f8f4ea';
-      ctx.fillText('Muslim Habibi', 0, 0);
-      ctx.restore();
-
-      ctx.save();
-      ctx.translate(W / 2, H / 2 + 136 + (1 - subBounce) * 28);
-      ctx.fillStyle = '#9ed8bb';
-      ctx.font = '600 22px system-ui, -apple-system, sans-serif';
-      ctx.fillText('The Sanctuary Story · Web & Google Play', 0, 0);
-      ctx.restore();
-
-      ctx.restore();
+        speechEnergy,
+        introBackdrop,
+        glowSprite,
+        assets: welcomeAssets,
+        draw3DExtrudedStar,
+        draw3DAstrolabeRings,
+        draw3DParticles,
+        draw3DFlipEmblem,
+      });
     } else if (t >= TOTAL_DURATION - OUTRO_SEC) {
-      // -----------------------------------------------------------------
-      // OUTRO: Bouncing Finale Card with Spinning 3D Star & Astrolabe
-      // -----------------------------------------------------------------
       const localT = t - (TOTAL_DURATION - OUTRO_SEC);
-      const fadeIn = easeOutCubic(Math.min(1, localT / 0.55));
-      const fadeOut = localT > OUTRO_SEC - 0.5 ? Math.max(0, (OUTRO_SEC - localT) / 0.5) : 1;
+      const fadeIn = easeOutCubic(Math.min(1, localT / 0.5));
+      const fadeOut = localT > OUTRO_SEC - 0.45 ? Math.max(0, (OUTRO_SEC - localT) / 0.45) : 1;
       const alpha = fadeIn * fadeOut;
-      const enterBounce = easeOutBack(clamp01(localT / 0.75), 1.8);
+      const enterBounce = easeOutBack(clamp01(localT / 0.7), 1.8);
 
       ctx.drawImage(introBackdrop, 0, 0, W, H);
-
       draw3DExtrudedStar(
         ctx,
         W / 2,
@@ -1220,7 +1326,7 @@ export async function exportAnimatedStoryVideo(
         0.34 * alpha,
         enterBounce * (1 + smoothEnergy * 0.1)
       );
-      draw3DAstrolabeRings(ctx, W / 2, H / 2 - 36, 152, t, 0.68 * alpha, enterBounce);
+      draw3DAstrolabeRings(ctx, W / 2, H / 2 - 36, 152, t, 0.68 * alpha, enterBounce, glowSprite);
       draw3DParticles(t, smoothEnergy, alpha * 0.85);
       drawAnimatedSceneOverlays(ctx, -1, W, H, t, alpha);
 
@@ -1272,7 +1378,7 @@ export async function exportAnimatedStoryVideo(
       ctx.textAlign = 'center';
 
       ctx.save();
-      ctx.translate(W / 2, H / 2 + 18 + (1 - enterBounce) * 34);
+      ctx.translate(W / 2, H / 2 + 18 + (1 - enterBounce) * 32);
       ctx.scale(0.8 + 0.2 * enterBounce, 0.8 + 0.2 * enterBounce);
       ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
       ctx.font = '800 54px system-ui, -apple-system, sans-serif';
@@ -1290,32 +1396,30 @@ export async function exportAnimatedStoryVideo(
       ctx.fillText('Available on Web & Google Play · ALOHA Group & Firdaws Charity', W / 2, H / 2 + 116);
       ctx.restore();
     } else {
-      // -----------------------------------------------------------------
-      // ACTIVE CHAPTER: Custom World + Cast + 3D Star + Paged Captions + EQ
-      // -----------------------------------------------------------------
-      const active =
-        timeline.find((e) => t >= e.start && t < e.end) || timeline[timeline.length - 1];
+      if (t < timeline[activeTimelineHint]?.start) {
+        activeTimelineHint = 0;
+      }
+      while (activeTimelineHint < timeline.length - 1 && t >= timeline[activeTimelineHint].end) {
+        activeTimelineHint++;
+      }
+      const active = timeline[activeTimelineHint] || timeline[timeline.length - 1];
       const scene = CINEMA_SCENES[active.sceneIdx];
+      const layout = chapterLayouts[active.sceneIdx];
+      const visualSceneIdx = scene.id - 1;
       const localT = t - active.start;
       const sceneDur = Math.max(0.1, active.end - active.start);
-      const fadeIn = easeOutCubic(Math.min(1, localT / 0.42));
-      const fadeOut = localT > sceneDur - 0.36 ? Math.max(0, (sceneDur - localT) / 0.36) : 1;
+      const fadeIn = easeOutCubic(Math.min(1, localT / 0.4));
+      const fadeOut = localT > sceneDur - 0.34 ? Math.max(0, (sceneDur - localT) / 0.34) : 1;
       const alpha = fadeIn * fadeOut;
-      const bounceIn = easeOutBack(clamp01(localT / 0.65), 1.65);
+      const bounceIn = easeOutBack(clamp01(localT / 0.6), 1.65);
 
-      const cachedBg = chapterBackdrops[active.sceneIdx] || introBackdrop;
-      ctx.drawImage(cachedBg, 0, 0, W, H);
-
-      const leftScrim = ctx.createLinearGradient(0, 0, W * 0.58, 0);
-      leftScrim.addColorStop(0, 'rgba(3, 18, 13, 0.62)');
-      leftScrim.addColorStop(0.75, 'rgba(4, 24, 17, 0.28)');
-      leftScrim.addColorStop(1, 'rgba(4, 24, 17, 0)');
+      ctx.drawImage(chapterBackdrops[active.sceneIdx] || introBackdrop, 0, 0, W, H);
       ctx.fillStyle = leftScrim;
       ctx.fillRect(0, 0, W * 0.62, H);
 
       const starCx = 972;
       const starCy = 180 + Math.sin(t * 1.4) * 7;
-      draw3DAstrolabeRings(ctx, starCx, starCy, 72, t, 0.36 * alpha, bounceIn * (1 + smoothEnergy * 0.08));
+      draw3DAstrolabeRings(ctx, starCx, starCy, 72, t, 0.36 * alpha, bounceIn * (1 + smoothEnergy * 0.08), glowSprite);
       draw3DExtrudedStar(
         ctx,
         starCx,
@@ -1329,12 +1433,12 @@ export async function exportAnimatedStoryVideo(
         bounceIn * (1 + smoothEnergy * 0.14)
       );
 
-      draw3DParticles(t, smoothEnergy, alpha * 0.55);
-      drawAnimatedSceneOverlays(ctx, active.sceneIdx, W, H, t, alpha);
-
-      drawChapterCast(ctx, active.sceneIdx, localT, t, speechEnergy, alpha, H - 56);
-
-      drawGoldenSweepWipe(clamp01(localT / 0.7));
+      draw3DParticles(t, smoothEnergy, alpha * 0.52);
+      drawAnimatedSceneOverlays(ctx, visualSceneIdx, W, H, t, alpha);
+      drawChapterCast(ctx, visualSceneIdx, localT, t, speechEnergy, alpha, H - 56);
+      if (localT < 0.65) {
+        drawGoldenSweepWipe(clamp01(localT / 0.65));
+      }
 
       ctx.fillStyle = 'rgba(223, 177, 91, 0.45)';
       ctx.fillRect(72, 46, W - 144, 1.5);
@@ -1347,7 +1451,7 @@ export async function exportAnimatedStoryVideo(
         92,
         48,
         t,
-        easeOutBack(clamp01(localT / 0.55), 2.0),
+        easeOutBack(clamp01(localT / 0.5), 2.0),
         Math.sin(t * 1.5) * 0.18,
         smoothEnergy,
         alpha
@@ -1357,7 +1461,7 @@ export async function exportAnimatedStoryVideo(
       ctx.fillStyle = '#fce09b';
       ctx.font = '700 18px system-ui, -apple-system, sans-serif';
       ctx.fillText(
-        `0${active.sceneIdx + 1} / 0${CINEMA_SCENES.length}  ·  ${scene.badge}`,
+        `${String(active.sceneIdx + 1).padStart(2, '0')} / ${String(CINEMA_SCENES.length).padStart(2, '0')}  ·  ${scene.badge}`,
         136,
         98
       );
@@ -1367,118 +1471,59 @@ export async function exportAnimatedStoryVideo(
       ctx.font = '600 16px system-ui, -apple-system, sans-serif';
       ctx.fillText('Muslim Habibi', W - 72, 98);
 
-      const arabicY = 186 + (1 - bounceIn) * 24;
       ctx.textAlign = 'left';
-      ctx.save();
-      ctx.translate(72, arabicY);
       ctx.fillStyle = '#fce09b';
       ctx.font = '500 28px Georgia, serif';
-      ctx.fillText(scene.arabicTitle, 0, 0);
-      ctx.restore();
+      ctx.fillText(scene.arabicTitle, 72, 186 + (1 - bounceIn) * 22);
 
-      const headlineBounce = easeOutBack(clamp01((localT - 0.1) / 0.6), 1.75);
+      const headlineBounce = easeOutBack(clamp01((localT - 0.1) / 0.55), 1.75);
       ctx.save();
-      ctx.translate(72, 240 + (1 - headlineBounce) * 30);
+      ctx.translate(72, 240 + (1 - headlineBounce) * 26);
       ctx.scale(0.92 + 0.08 * headlineBounce, 0.92 + 0.08 * headlineBounce);
       ctx.font = '800 38px system-ui, -apple-system, sans-serif';
-      const titleLines = wrapTextLines(ctx, scene.title, 540);
-      titleLines.slice(0, 2).forEach((line, idx) => {
+      for (let idx = 0; idx < layout.titleLines.length; idx++) {
+        const line = layout.titleLines[idx];
         ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
         ctx.fillText(line, 0, idx * 44 + 3);
         ctx.fillStyle = '#ffffff';
         ctx.fillText(line, 0, idx * 44);
-      });
+      }
       ctx.restore();
 
-      // ZERO-CLIPPING PAGED CAPTION CARD
-      const allWords = scene.narration.split(/\s+/).filter(Boolean);
-      const pages = buildCaptionPages(allWords, 12);
+      // Precomputed caption card — ZERO measureText calls inside render loop
+      const lastPage = layout.pages[layout.pages.length - 1];
+      const totalWordCount = lastPage ? lastPage.endWord : 1;
       const audioDur = Math.max(0.1, active.audioEnd - active.audioStart);
       const speechRatio =
         t <= active.audioStart ? -1 : Math.min(0.9999, (t - active.audioStart) / audioDur);
-      const exactWordPos = speechRatio < 0 ? 0 : speechRatio * allWords.length;
+      const exactWordPos = speechRatio < 0 ? 0 : speechRatio * totalWordCount;
       const currentWordIdx = speechRatio < 0 ? -1 : Math.floor(exactWordPos);
       const wordLocalProgress = speechRatio < 0 ? 0 : exactWordPos - currentWordIdx;
 
-      const activePageIdx = Math.max(
-        0,
-        pages.findIndex(
-          (pg) => Math.max(0, currentWordIdx) >= pg.startWord && Math.max(0, currentWordIdx) < pg.endWord
-        )
-      );
-      const page = pages[activePageIdx] || pages[0];
+      const clampedWord = Math.max(0, currentWordIdx);
+      let activePageIdx = 0;
+      for (let pi = 0; pi < layout.pages.length; pi++) {
+        if (clampedWord >= layout.pages[pi].startWord && clampedWord < layout.pages[pi].endWord) {
+          activePageIdx = pi;
+          break;
+        }
+      }
+      const page = layout.pages[activePageIdx] || layout.pages[0];
 
-      const boxX = 64;
-      const boxY = titleLines.length > 1 ? 334 : 300;
-      const boxW = 556;
-      const boxH = 212;
-
-      ctx.save();
       ctx.fillStyle = 'rgba(4, 24, 17, 0.84)';
-      drawRoundedRectPath(ctx, boxX, boxY, boxW, boxH, 22);
+      drawRoundedRectPath(ctx, layout.boxX, layout.boxY, layout.boxW, layout.boxH, 22);
       ctx.fill();
       ctx.strokeStyle = 'rgba(223, 177, 91, 0.48)';
       ctx.lineWidth = 1.6;
       ctx.stroke();
 
       ctx.fillStyle = 'rgba(252, 224, 155, 0.65)';
-      drawRoundedRectPath(ctx, boxX + 26, boxY + 12, 46, 3, 2);
+      drawRoundedRectPath(ctx, layout.boxX + 26, layout.boxY + 12, 46, 3, 2);
       ctx.fill();
 
-      const innerMaxW = boxW - 56;
-      const wrapForSize = (fontSize: number) => {
-        ctx.font = `600 ${fontSize}px system-ui, -apple-system, sans-serif`;
-        const sW = ctx.measureText(' ').width + 1;
-        const rows: Array<Array<{ word: string; globalIdx: number; w: number }>> = [[]];
-        let rW = 0;
-        page.words.forEach((word, localIdx) => {
-          const wWidth = ctx.measureText(word).width;
-          const row = rows[rows.length - 1];
-          if (row.length > 0 && rW + sW + wWidth > innerMaxW) {
-            rows.push([{ word, globalIdx: page.startWord + localIdx, w: wWidth }]);
-            rW = wWidth;
-          } else {
-            rW = row.length === 0 ? wWidth : rW + sW + wWidth;
-            row.push({ word, globalIdx: page.startWord + localIdx, w: wWidth });
-          }
-        });
-        return { rows, spaceW: sW };
-      };
-
-      let fontSize = 25;
-      let { rows: wrappedRows, spaceW } = wrapForSize(fontSize);
-      if (wrappedRows.length > 3) {
-        fontSize = 21;
-        ({ rows: wrappedRows, spaceW } = wrapForSize(fontSize));
-      }
-      ctx.font = `600 ${fontSize}px system-ui, -apple-system, sans-serif`;
-
-      interface PlacedWord {
-        word: string;
-        globalIdx: number;
-        x: number;
-        y: number;
-        w: number;
-      }
-      const lineHeight = fontSize >= 25 ? 39 : 31;
-      const totalTextH = wrappedRows.length * lineHeight;
-      const startY = boxY + 26 + (boxH - 64 - totalTextH) / 2 + fontSize;
-      const placed: PlacedWord[] = [];
-      wrappedRows.forEach((row, rIdx) => {
-        let cursorX = boxX + 28;
-        row.forEach((item) => {
-          placed.push({
-            word: item.word,
-            globalIdx: item.globalIdx,
-            x: cursorX,
-            y: startY + rIdx * lineHeight,
-            w: item.w,
-          });
-          cursorX += item.w + spaceW;
-        });
-      });
-
-      placed.forEach((pw) => {
+      ctx.font = `600 ${page.fontSize}px system-ui, -apple-system, sans-serif`;
+      for (let wi = 0; wi < page.placed.length; wi++) {
+        const pw = page.placed[wi];
         if (pw.globalIdx === currentWordIdx) {
           const pop = wordPopBounce(wordLocalProgress);
           const lift = -5 * Math.sin(clamp01(wordLocalProgress) * Math.PI);
@@ -1497,106 +1542,108 @@ export async function exportAnimatedStoryVideo(
           ctx.fillStyle = '#fce09b';
           ctx.fillText(pw.word, 0, 8);
           ctx.restore();
-        } else if (pw.globalIdx < currentWordIdx) {
-          ctx.textAlign = 'left';
-          ctx.fillStyle = '#ffffff';
-          ctx.fillText(pw.word, pw.x, pw.y);
         } else {
           ctx.textAlign = 'left';
-          ctx.fillStyle = 'rgba(218, 238, 228, 0.78)';
+          ctx.fillStyle =
+            pw.globalIdx < currentWordIdx ? '#ffffff' : 'rgba(218, 238, 228, 0.78)';
           ctx.fillText(pw.word, pw.x, pw.y);
         }
-      });
+      }
 
-      const dotCount = pages.length;
-      const dotSpacing = 12;
-      const dotsStartX = boxX + boxW - 28 - (dotCount - 1) * dotSpacing;
-      const dotY = boxY + boxH - 18;
+      const dotCount = layout.pages.length;
       for (let di = 0; di < dotCount; di++) {
         ctx.fillStyle = di === activePageIdx ? '#fce09b' : 'rgba(255, 255, 255, 0.28)';
         ctx.beginPath();
-        ctx.arc(dotsStartX + di * dotSpacing, dotY, di === activePageIdx ? 3.8 : 2.6, 0, Math.PI * 2);
+        ctx.arc(layout.dotsStartX + di * 12, layout.dotY, di === activePageIdx ? 3.8 : 2.6, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.textAlign = 'left';
       ctx.fillStyle = 'rgba(158, 216, 187, 0.85)';
       ctx.font = '600 12px system-ui, -apple-system, sans-serif';
-      ctx.fillText(`Part ${activePageIdx + 1} of ${dotCount}`, boxX + 28, dotY + 4);
+      ctx.fillText(`Part ${activePageIdx + 1} of ${dotCount}`, layout.boxX + 28, layout.dotY + 4);
 
       ctx.restore();
-      ctx.restore();
 
-      // Audio-reactive golden soundwave visualizer cleanly above progress bar
-      drawAudioWaveBars(ctx, 72, H - 72, 280, freqData, 0.92 * alpha, t);
+      drawAudioWaveBars(ctx, 72, H - 72, 280, freqData, 0.92 * alpha, t, waveBarGrad);
 
-      // Total progress bar
       ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
       drawRoundedRectPath(ctx, 72, H - 50, W - 144, 6, 3);
       ctx.fill();
       const totalRatio = clamp01(t / TOTAL_DURATION);
-      const progGrad = ctx.createLinearGradient(72, 0, W - 72, 0);
-      progGrad.addColorStop(0, '#34d399');
-      progGrad.addColorStop(0.5, '#dfb15b');
-      progGrad.addColorStop(1, '#fce09b');
       ctx.fillStyle = progGrad;
       drawRoundedRectPath(ctx, 72, H - 50, Math.max(10, (W - 144) * totalRatio), 6, 3);
       ctx.fill();
     }
+
     ctx.restore();
   };
 
-  // ---------------------------------------------------------------------------
-  // PRIMARY ENGINE: Deterministic Offline WebCodecs H.264 + AAC MP4 (ZERO FREEZE)
-  // ---------------------------------------------------------------------------
-  const support = await detectWebCodecsMp4Support(OUTPUT_W, OUTPUT_H, FPS, SAMPLE_RATE);
+  // Shared non-freezing offline WebCodecs runner for BOTH MP4 (H.264+AAC) and WebM (VP8/VP9+Opus)
+  const runOfflineWebCodecs = async (
+    kind: 'mp4' | 'webm',
+    cfg: WebCodecsConfigPair
+  ): Promise<Blob> => {
+    const isMp4 = kind === 'mp4';
+    const mp4Target = isMp4 ? new Mp4ArrayBufferTarget() : null;
+    const webmTarget = !isMp4 ? new WebmArrayBufferTarget() : null;
 
-  if (support.supported && support.videoConfig && support.audioConfig) {
+    const mp4Muxer = isMp4
+      ? new Mp4Muxer({
+          target: mp4Target!,
+          video: { codec: 'avc', width: OUTPUT_W, height: OUTPUT_H },
+          audio: { codec: 'aac', numberOfChannels: 2, sampleRate: SAMPLE_RATE },
+          fastStart: 'in-memory',
+        })
+      : null;
+
+    const webmMuxer = !isMp4
+      ? new WebmMuxer({
+          target: webmTarget!,
+          video: {
+            codec: cfg.webmVideoCodec || 'V_VP8',
+            width: OUTPUT_W,
+            height: OUTPUT_H,
+            frameRate: FPS,
+          },
+          audio: {
+            codec: 'A_OPUS',
+            numberOfChannels: 2,
+            sampleRate: SAMPLE_RATE,
+          },
+        })
+      : null;
+
     let videoEncoder: VideoEncoder | null = null;
     let audioEncoder: AudioEncoder | null = null;
+    let fatalError: Error | null = null;
 
     try {
-      const target = new ArrayBufferTarget();
-      const muxer = new Muxer({
-        target,
-        video: {
-          codec: 'avc',
-          width: OUTPUT_W,
-          height: OUTPUT_H,
-        },
-        audio: {
-          codec: 'aac',
-          numberOfChannels: 2,
-          sampleRate: SAMPLE_RATE,
-        },
-        fastStart: 'in-memory',
-      });
-
-      let fatalError: Error | null = null;
-
       videoEncoder = new VideoEncoder({
         output: (chunk, meta) => {
-          muxer.addVideoChunk(chunk, meta);
+          if (mp4Muxer) mp4Muxer.addVideoChunk(chunk, meta);
+          else webmMuxer!.addVideoChunk(chunk, meta);
         },
         error: (err) => {
           fatalError = err instanceof Error ? err : new Error(String(err));
         },
       });
-      videoEncoder.configure(support.videoConfig);
+      videoEncoder.configure(cfg.videoConfig);
 
       audioEncoder = new AudioEncoder({
         output: (chunk, meta) => {
-          muxer.addAudioChunk(chunk, meta);
+          if (mp4Muxer) mp4Muxer.addAudioChunk(chunk, meta);
+          else webmMuxer!.addAudioChunk(chunk, meta);
         },
         error: (err) => {
           fatalError = err instanceof Error ? err : new Error(String(err));
         },
       });
-      audioEncoder.configure(support.audioConfig);
+      audioEncoder.configure(cfg.audioConfig);
 
-      // 1. Encode full 48kHz stereo AAC audio deterministically in 1024-sample chunks
+      // 1. Encode stereo audio cleanly using a reusable scratch buffer (padded tail chunk)
       onProgress?.({
         phase: 'encoding',
-        percent: 38,
+        percent: 33,
         currentScene: 0,
         totalScenes: CINEMA_SCENES.length,
         label: 'Encoding studio audio track…',
@@ -1606,62 +1653,70 @@ export async function exportAnimatedStoryVideo(
       const chLeft = audioBuf.getChannelData(0);
       const chRight = audioBuf.numberOfChannels > 1 ? audioBuf.getChannelData(1) : chLeft;
       const totalSamples = audioBuf.length;
-      const chunkSize = 1024;
-      let audioChunkCounter = 0;
+      const chunkSize = isMp4 ? 1024 : 960; // 1024 for AAC, 960 (20ms @ 48kHz) for Opus
+      const planarScratch = new Float32Array(chunkSize * 2);
+      let lastYield = performance.now();
+      let lastReport = lastYield;
 
       for (let offset = 0; offset < totalSamples; offset += chunkSize) {
         if (signal?.aborted) throw new Error('Export cancelled.');
         if (fatalError) throw fatalError;
 
         const frames = Math.min(chunkSize, totalSamples - offset);
-        const planar = new Float32Array(frames * 2);
-        planar.set(chLeft.subarray(offset, offset + frames), 0);
-        planar.set(chRight.subarray(offset, offset + frames), frames);
+        if (frames < chunkSize) {
+          planarScratch.fill(0);
+        }
+        planarScratch.set(chLeft.subarray(offset, offset + frames), 0);
+        planarScratch.set(chRight.subarray(offset, offset + frames), chunkSize);
 
         const audioData = new AudioData({
           format: 'f32-planar',
           sampleRate: SAMPLE_RATE,
-          numberOfFrames: frames,
+          numberOfFrames: chunkSize,
           numberOfChannels: 2,
           timestamp: Math.round((offset * 1_000_000) / SAMPLE_RATE),
-          data: planar,
+          data: planarScratch,
         });
         audioEncoder.encode(audioData);
         audioData.close();
 
-        while (audioEncoder.encodeQueueSize > 24) {
+        while (audioEncoder.encodeQueueSize > 20) {
           if (signal?.aborted) throw new Error('Export cancelled.');
           if (fatalError) throw fatalError;
           await sleep(2);
+          lastYield = performance.now();
         }
 
-        audioChunkCounter++;
-        if (audioChunkCounter % 80 === 0) {
-          const audioPct = 38 + Math.round((offset / totalSamples) * 6);
-          onProgress?.({
-            phase: 'encoding',
-            percent: Math.min(44, audioPct),
-            currentScene: 0,
-            totalScenes: CINEMA_SCENES.length,
-            label: 'Encoding studio audio track…',
-          });
-          await sleep(0);
+        const now = performance.now();
+        if (now - lastYield >= 10) {
+          if (now - lastReport >= 140) {
+            lastReport = now;
+            onProgress?.({
+              phase: 'encoding',
+              percent: Math.min(40, 33 + Math.round((offset / totalSamples) * 7)),
+              currentScene: 0,
+              totalScenes: CINEMA_SCENES.length,
+              label: 'Encoding studio audio track…',
+            });
+          }
+          await yieldToBrowser();
+          lastYield = performance.now();
         }
       }
 
-      // 2. Render & encode every 1080p frame at exact constant 30.000 fps (CFR)
+      // 2. Render & encode video frames with 10ms cooperative UI yield budget
       const totalFrames = mixedAudio.totalFrames;
-      let lastReportTime = 0;
+      const encodeStartedAt = performance.now();
+      lastYield = encodeStartedAt;
+      lastReport = 0;
+      let sceneHint = 0;
 
       for (let fi = 0; fi < totalFrames; fi++) {
         if (signal?.aborted) throw new Error('Export cancelled.');
         if (fatalError) throw fatalError;
 
         const t = fi / FPS;
-        const smoothEnergy = mixedAudio.frameEnergies[fi] ?? 0;
-        const speechEnergy = mixedAudio.speechEnergies[fi] ?? 0;
-
-        drawFrameAtTime(t, smoothEnergy, speechEnergy);
+        drawFrameAtTime(t, mixedAudio.frameEnergies[fi] ?? 0, mixedAudio.speechEnergies[fi] ?? 0);
 
         const videoFrame = new VideoFrame(canvas, {
           timestamp: fi * FRAME_DURATION_US,
@@ -1670,37 +1725,49 @@ export async function exportAnimatedStoryVideo(
         videoEncoder.encode(videoFrame, { keyFrame: fi % (FPS * 2) === 0 });
         videoFrame.close();
 
-        while (videoEncoder.encodeQueueSize > 8) {
+        while (videoEncoder.encodeQueueSize > 6) {
           if (signal?.aborted) throw new Error('Export cancelled.');
           if (fatalError) throw fatalError;
-          await sleep(4);
+          await sleep(3);
+          lastYield = performance.now();
         }
 
-        if (fi % 4 === 0 || fi === totalFrames - 1) {
-          const now = performance.now();
-          if (now - lastReportTime > 120 || fi === totalFrames - 1) {
-            lastReportTime = now;
-            const active = timeline.find((e) => t >= e.start && t < e.end);
-            const sceneNum = active
-              ? active.sceneIdx + 1
-              : t < INTRO_SEC
-              ? 1
-              : CINEMA_SCENES.length;
-            const pct = 44 + Math.round(((fi + 1) / totalFrames) * 52);
+        const now = performance.now();
+        if (now - lastYield >= 10 || fi === totalFrames - 1) {
+          if (now - lastReport >= 150 || fi === totalFrames - 1) {
+            lastReport = now;
+            while (sceneHint < timeline.length - 1 && t >= timeline[sceneHint].end) {
+              sceneHint++;
+            }
+            const active = timeline[sceneHint];
+            const sceneNum =
+              active && t >= active.start
+                ? active.sceneIdx + 1
+                : t < INTRO_SEC
+                ? 1
+                : CINEMA_SCENES.length;
+            const ratio = (fi + 1) / totalFrames;
+            const elapsedSec = (now - encodeStartedAt) / 1000;
+            const etaSeconds =
+              ratio > 0.04 && elapsedSec > 0.5
+                ? Math.max(1, Math.round((elapsedSec / ratio) * (1 - ratio)))
+                : null;
             onProgress?.({
               phase: 'rendering',
-              percent: Math.min(96, pct),
+              percent: Math.min(96, 40 + Math.round(ratio * 56)),
               currentScene: sceneNum,
               totalScenes: CINEMA_SCENES.length,
+              etaSeconds,
               label:
                 t < INTRO_SEC
-                  ? 'Encoding 1080p sanctuary opening…'
+                  ? `Creating ${FILE_TAG} opening scene…`
                   : t >= TOTAL_DURATION - OUTRO_SEC
-                  ? 'Encoding 1080p closing card…'
-                  : `Encoding 1080p chapter ${sceneNum} of ${CINEMA_SCENES.length}…`,
+                  ? `Creating ${FILE_TAG} closing scene…`
+                  : `Creating chapter ${sceneNum} of ${CINEMA_SCENES.length}…`,
             });
           }
-          await sleep(0);
+          await yieldToBrowser();
+          lastYield = performance.now();
         }
       }
 
@@ -1709,7 +1776,8 @@ export async function exportAnimatedStoryVideo(
         percent: 98,
         currentScene: CINEMA_SCENES.length,
         totalScenes: CINEMA_SCENES.length,
-        label: 'Finalizing smooth 1080p MP4…',
+        etaSeconds: 1,
+        label: `Finalizing smooth ${FILE_TAG} video…`,
       });
 
       await audioEncoder.flush();
@@ -1721,10 +1789,104 @@ export async function exportAnimatedStoryVideo(
       videoEncoder.close();
       videoEncoder = null;
 
-      muxer.finalize();
-      const mp4Blob = new Blob([target.buffer], { type: 'video/mp4' });
-      if (mp4Blob.size < 1024) {
-        throw new Error('Generated MP4 file was empty.');
+      if (mp4Muxer && mp4Target) {
+        mp4Muxer.finalize();
+        const blob = new Blob([mp4Target.buffer], { type: 'video/mp4' });
+        if (blob.size < 1024) throw new Error('Generated MP4 file was empty.');
+        return blob;
+      }
+
+      webmMuxer!.finalize();
+      const blob = new Blob([webmTarget!.buffer], { type: 'video/webm' });
+      if (blob.size < 1024) throw new Error('Generated WebM file was empty.');
+      return blob;
+    } finally {
+      try {
+        if (videoEncoder && videoEncoder.state !== 'closed') videoEncoder.close();
+      } catch {}
+      try {
+        if (audioEncoder && audioEncoder.state !== 'closed') audioEncoder.close();
+      } catch {}
+    }
+  };
+
+  // ---------------------------------------------------------------------------
+  // ENGINE 1: Fast Offline WebCodecs MP4 (H.264 + AAC) — Mac/Win Chrome, Edge, Safari
+  // ---------------------------------------------------------------------------
+  const mp4Support = await detectMp4WebCodecs(OUTPUT_W, OUTPUT_H, FPS, VIDEO_BITRATE, SAMPLE_RATE);
+  if (mp4Support) {
+    try {
+      const mp4Blob = await runOfflineWebCodecs('mp4', mp4Support);
+      onProgress?.({
+        phase: 'done',
+        percent: 100,
+        currentScene: CINEMA_SCENES.length,
+        totalScenes: CINEMA_SCENES.length,
+        etaSeconds: 0,
+        label: `${FILE_TAG} MP4 ready!`,
+      });
+      return {
+        blob: mp4Blob,
+        filename: `Muslim-Habibi-Story-${FILE_TAG}.mp4`,
+        mimeType: 'video/mp4',
+        resolutionLabel: RESOLUTION_LABEL,
+      };
+    } catch (err) {
+      if (signal?.aborted) throw new Error('Export cancelled.');
+      console.warn('[Story Video Exporter] Offline MP4 failed, trying offline WebM:', err);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // ENGINE 2: Fast Offline WebCodecs WebM (VP8/VP9 + Opus) — Linux Chrome, Firefox, etc.
+  // ZERO real-time wait & ZERO freezing! Upgrades to MP4 if server remux responds quickly.
+  // ---------------------------------------------------------------------------
+  const webmSupport = await detectWebmWebCodecs(OUTPUT_W, OUTPUT_H, FPS, VIDEO_BITRATE, SAMPLE_RATE);
+  if (webmSupport) {
+    try {
+      const webmBlob = await runOfflineWebCodecs('webm', webmSupport);
+      let finalBlob = webmBlob;
+      let finalMime = 'video/webm';
+      let finalExt = 'webm';
+
+      // Best-effort quick upgrade to MP4 via server FFmpeg (only if under 55MB & within 18s)
+      if (webmBlob.size <= 55 * 1024 * 1024) {
+        onProgress?.({
+          phase: 'encoding',
+          percent: 98,
+          currentScene: CINEMA_SCENES.length,
+          totalScenes: CINEMA_SCENES.length,
+          etaSeconds: null,
+          label: 'Converting to universal MP4…',
+        });
+        try {
+          const remuxCtrl = new AbortController();
+          const remuxTimer = window.setTimeout(() => remuxCtrl.abort(), 18000);
+          const onParentAbort = () => remuxCtrl.abort();
+          signal?.addEventListener('abort', onParentAbort, { once: true });
+          try {
+            const remuxRes = await fetch(`/api/story/video/remux-mp4?fps=${FPS}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/octet-stream' },
+              body: webmBlob,
+              signal: remuxCtrl.signal,
+            });
+            if (remuxRes.ok) {
+              const remuxed = await remuxRes.blob();
+              if (remuxed.size > 1024) {
+                finalBlob = remuxed;
+                finalMime = 'video/mp4';
+                finalExt = 'mp4';
+              }
+            }
+          } finally {
+            window.clearTimeout(remuxTimer);
+            signal?.removeEventListener('abort', onParentAbort);
+          }
+        } catch {
+          if (signal?.aborted) throw new Error('Export cancelled.');
+          // Return crisp offline WebM cleanly if server remux isn't available (e.g. static deploy)
+        }
       }
 
       onProgress?.({
@@ -1732,32 +1894,23 @@ export async function exportAnimatedStoryVideo(
         percent: 100,
         currentScene: CINEMA_SCENES.length,
         totalScenes: CINEMA_SCENES.length,
-        label: '1080p MP4 ready!',
+        etaSeconds: 0,
+        label: `${FILE_TAG} ${finalExt.toUpperCase()} ready!`,
       });
-
       return {
-        blob: mp4Blob,
-        filename: 'Muslim-Habibi-Story-1080p.mp4',
-        mimeType: 'video/mp4',
+        blob: finalBlob,
+        filename: `Muslim-Habibi-Story-${FILE_TAG}.${finalExt}`,
+        mimeType: finalMime,
+        resolutionLabel: RESOLUTION_LABEL,
       };
     } catch (err) {
-      try {
-        if (videoEncoder && videoEncoder.state !== 'closed') videoEncoder.close();
-      } catch {}
-      try {
-        if (audioEncoder && audioEncoder.state !== 'closed') audioEncoder.close();
-      } catch {}
-
-      if (signal?.aborted) {
-        throw new Error('Export cancelled.');
-      }
-      // Fall through cleanly to MediaRecorder + FFmpeg server remux fallback
-      console.warn('[Story Video Exporter] WebCodecs MP4 failed, falling back to remux:', err);
+      if (signal?.aborted) throw new Error('Export cancelled.');
+      console.warn('[Story Video Exporter] Offline WebM failed, falling back to MediaRecorder:', err);
     }
   }
 
   // ---------------------------------------------------------------------------
-  // FALLBACK ENGINE: MediaRecorder -> Server FFmpeg CFR 30fps +faststart MP4
+  // ENGINE 3: Safe rAF MediaRecorder fallback (only if WebCodecs unavailable)
   // ---------------------------------------------------------------------------
   if (typeof MediaRecorder === 'undefined') {
     throw new Error('Video export is not supported in this browser. Try Chrome, Edge, or Safari.');
@@ -1774,10 +1927,10 @@ export async function exportAnimatedStoryVideo(
   const dest = liveCtx.createMediaStreamDestination();
   try {
     if (liveCtx.state === 'suspended') {
-      await liveCtx.resume();
+      await Promise.race([liveCtx.resume(), sleep(1500)]);
     }
 
-    const playbackStart = liveCtx.currentTime + 0.15;
+    const playbackStart = liveCtx.currentTime + 0.1;
     const masterSrc = liveCtx.createBufferSource();
     masterSrc.buffer = mixedAudio.buffer;
     masterSrc.connect(dest);
@@ -1796,16 +1949,16 @@ export async function exportAnimatedStoryVideo(
 
     const optionsList: Array<{ opts?: MediaRecorderOptions; mt: string }> = [
       {
-        opts: { mimeType: preferred.mimeType, videoBitsPerSecond: 4_200_000, audioBitsPerSecond: 160_000 },
+        opts: {
+          mimeType: preferred.mimeType,
+          videoBitsPerSecond: VIDEO_BITRATE,
+          audioBitsPerSecond: 128_000,
+        },
         mt: preferred.mimeType,
       },
       {
-        opts: { mimeType: 'video/webm;codecs=vp8,opus', videoBitsPerSecond: 4_000_000 },
+        opts: { mimeType: 'video/webm;codecs=vp8,opus', videoBitsPerSecond: VIDEO_BITRATE },
         mt: 'video/webm;codecs=vp8,opus',
-      },
-      {
-        opts: { videoBitsPerSecond: 3_800_000 },
-        mt: 'video/webm',
       },
       { mt: 'video/webm' },
     ];
@@ -1822,47 +1975,40 @@ export async function exportAnimatedStoryVideo(
         mimeType = recorder.mimeType || candidate.mt;
         ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
         break;
-      } catch {
-        // Try next codec
-      }
+      } catch {}
     }
     if (!recorder) {
       throw new Error('Could not start video recording in this browser.');
     }
 
     recorder.ondataavailable = (ev) => {
-      if (ev.data && ev.data.size > 0) {
-        chunks.push(ev.data);
-      }
+      if (ev.data && ev.data.size > 0) chunks.push(ev.data);
     };
 
     const donePromise = new Promise<Blob>((resolve, reject) => {
       recorder!.onstop = () => {
         const outBlob = new Blob(chunks, { type: mimeType });
         if (outBlob.size === 0) {
-          reject(new Error('Recorded video was empty. Please keep this tab visible and try again.'));
+          reject(new Error('Recorded video was empty. Keep this tab visible and try again.'));
           return;
         }
         resolve(outBlob);
       };
-      recorder!.onerror = () => {
-        reject(new Error('An error occurred while recording the 1080p video.'));
-      };
+      recorder!.onerror = () => reject(new Error('An error occurred while recording the video.'));
     });
 
     drawFrameAtTime(0, 0, 0);
-    recorder.start(250);
+    recorder.start(500);
 
     await new Promise<void>((resolve, reject) => {
+      let rafId = 0;
       let lastReport = 0;
-      let timerId: number | null = null;
       let settled = false;
+      const wallStart = performance.now();
+      let useWallClock = false;
 
       const cleanup = () => {
-        if (timerId !== null) {
-          window.clearInterval(timerId);
-          timerId = null;
-        }
+        if (rafId) window.cancelAnimationFrame(rafId);
         signal?.removeEventListener('abort', onAbort);
       };
 
@@ -1879,7 +2025,12 @@ export async function exportAnimatedStoryVideo(
 
       const tick = () => {
         if (settled || signal?.aborted) return;
-        const elapsed = liveCtx.currentTime - playbackStart;
+        const wallElapsed = (performance.now() - wallStart) / 1000;
+        const audioElapsed = liveCtx.currentTime - playbackStart;
+        if (!useWallClock && wallElapsed > 2.5 && audioElapsed <= 0.05) {
+          useWallClock = true;
+        }
+        const elapsed = useWallClock ? wallElapsed : Math.max(0, audioElapsed);
         const t = Math.max(0, Math.min(TOTAL_DURATION, elapsed));
         const fi = Math.min(mixedAudio.totalFrames - 1, Math.max(0, Math.floor(t * FPS)));
         drawFrameAtTime(t, mixedAudio.frameEnergies[fi] ?? 0, mixedAudio.speechEnergies[fi] ?? 0);
@@ -1893,18 +2044,13 @@ export async function exportAnimatedStoryVideo(
             : t < INTRO_SEC
             ? 1
             : CINEMA_SCENES.length;
-          const pct = 38 + Math.round((t / TOTAL_DURATION) * 54);
           onProgress?.({
             phase: 'rendering',
-            percent: Math.min(92, pct),
+            percent: Math.min(96, 35 + Math.round((t / TOTAL_DURATION) * 61)),
             currentScene: sceneNum,
             totalScenes: CINEMA_SCENES.length,
-            label:
-              t < INTRO_SEC
-                ? 'Rendering 1080p sanctuary opening…'
-                : t >= TOTAL_DURATION - OUTRO_SEC
-                ? 'Rendering 1080p closing card…'
-                : `Rendering 1080p chapter ${sceneNum} of ${CINEMA_SCENES.length}…`,
+            etaSeconds: Math.max(1, Math.round(TOTAL_DURATION - t)),
+            label: `Recording chapter ${sceneNum} of ${CINEMA_SCENES.length}…`,
           });
         }
 
@@ -1912,11 +2058,12 @@ export async function exportAnimatedStoryVideo(
           settled = true;
           cleanup();
           resolve();
+          return;
         }
+        rafId = window.requestAnimationFrame(tick);
       };
 
-      timerId = window.setInterval(tick, Math.round(1000 / FPS));
-      tick();
+      rafId = window.requestAnimationFrame(tick);
     });
 
     if (recorder.state === 'recording') {
@@ -1925,54 +2072,23 @@ export async function exportAnimatedStoryVideo(
       } catch {}
       recorder.stop();
     }
-    const rawBlob = await donePromise;
+    const finalBlob = await donePromise;
     canvasStream.getTracks().forEach((track) => track.stop());
-
-    // Remux on server via FFmpeg to guarantee constant 30fps H.264 +faststart MP4
-    onProgress?.({
-      phase: 'encoding',
-      percent: 96,
-      currentScene: CINEMA_SCENES.length,
-      totalScenes: CINEMA_SCENES.length,
-      label: 'Optimizing for smooth freeze-free MP4 playback…',
-    });
-
-    let finalBlob = rawBlob;
-    let finalMime = mimeType;
-    let finalExt = ext;
-
-    try {
-      const remuxRes = await fetch('/api/story/video/remux-mp4', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/octet-stream' },
-        body: rawBlob,
-        signal,
-      });
-      if (remuxRes.ok) {
-        const remuxed = await remuxRes.blob();
-        if (remuxed.size > 1024) {
-          finalBlob = remuxed;
-          finalMime = 'video/mp4';
-          finalExt = 'mp4';
-        }
-      }
-    } catch (remuxErr) {
-      if (signal?.aborted) throw new Error('Export cancelled.');
-      console.warn('[Story Video Remux Fallback]', remuxErr);
-    }
 
     onProgress?.({
       phase: 'done',
       percent: 100,
       currentScene: CINEMA_SCENES.length,
       totalScenes: CINEMA_SCENES.length,
-      label: '1080p Video ready!',
+      etaSeconds: 0,
+      label: `${FILE_TAG} ${ext.toUpperCase()} ready!`,
     });
 
     return {
       blob: finalBlob,
-      filename: `Muslim-Habibi-Story-1080p.${finalExt}`,
-      mimeType: finalMime,
+      filename: `Muslim-Habibi-Story-${FILE_TAG}.${ext}`,
+      mimeType,
+      resolutionLabel: RESOLUTION_LABEL,
     };
   } finally {
     try {

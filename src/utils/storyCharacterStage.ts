@@ -441,6 +441,26 @@ export function drawPhoneMiniScreen(
       }
       break;
     }
+    case 8: {
+      // Quran Recitation: golden Surah header, soft progressing ayah lines & calm audio waves
+      ctx.fillStyle = 'rgba(252, 224, 155, 0.85)';
+      roundRect(ctx, x + 5, y + 6.5, w - 10, 4, 2);
+      ctx.fill();
+      const activeLine = Math.floor(t * 0.9) % 3;
+      for (let i = 0; i < 3; i++) {
+        ctx.fillStyle = i === activeLine ? '#85e3b3' : 'rgba(255, 255, 255, 0.28)';
+        roundRect(ctx, x + 4.5, y + 14 + i * 6.5, w - 9, 3.8, 1.8);
+        ctx.fill();
+      }
+      // Audio playback waveform bars
+      for (let i = 0; i < 6; i++) {
+        const barH = 3 + Math.abs(Math.sin(t * 4.4 + i * 0.75)) * 7;
+        ctx.fillStyle = i % 2 === 0 ? '#dfb15b' : '#34d399';
+        roundRect(ctx, x + 4.5 + i * 3.7, y + h - 8.5 - barH / 2, 2.2, barH, 1.1);
+        ctx.fill();
+      }
+      break;
+    }
     case 2: {
       ctx.strokeStyle = '#dfb15b';
       ctx.lineWidth = 1.6;
@@ -1406,7 +1426,7 @@ export function drawFloatingGlobe(
   ctx.restore();
 }
 
-// Draws the entire lively everyday-life storytelling cast for all 8 chapters!
+// Draws the entire lively everyday-life storytelling cast for all chapters!
 export function drawChapterCast(
   ctx: CanvasRenderingContext2D,
   sceneIdx: number,
@@ -1899,6 +1919,84 @@ export function drawChapterCast(
         ctx.fill();
       }
       ctx.restore();
+      break;
+    }
+
+    case 8: {
+      // QURAN RECITATION: Serene seated Qari reciting with family listening peacefully under lanterns
+      // Soft glowing recitation arc waves radiating from the rahal
+      for (let ri = 0; ri < 3; ri++) {
+        const rp = (t * 0.4 + ri / 3) % 1;
+        ctx.save();
+        ctx.strokeStyle = `rgba(252, 224, 155, ${(1 - rp) * 0.5})`;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(1010, groundY - 120, 26 + rp * 74, -Math.PI * 0.92, -Math.PI * 0.08);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Seated Qari / Scholar reading aloud from illuminated Mushaf on wooden rahal
+      drawCharacter(ctx, {
+        role: 'scholar',
+        x: 966,
+        y: groundY - 10,
+        scale: 0.96,
+        facing: 1,
+        t,
+        pose: 'sit',
+        nod: 0.85,
+      });
+      drawRahalStand(ctx, 1008, groundY - 12, 1.05, t);
+
+      // Gentle brass lantern glowing beside the rahal
+      ctx.save();
+      ctx.fillStyle = 'rgba(252, 224, 155, 0.18)';
+      ctx.beginPath();
+      ctx.arc(925, groundY - 26, 26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#dfb15b';
+      ctx.fillRect(919, groundY - 18, 12, 18);
+      ctx.fillStyle = '#fff5cf';
+      ctx.fillRect(921, groundY - 15, 8, 11);
+      ctx.restore();
+
+      // Elder woman listening peacefully with tasbih
+      drawCharacter(ctx, {
+        role: 'elder-woman',
+        x: 1094,
+        y: groundY - 14,
+        scale: 0.9,
+        facing: -1,
+        t: t + 0.5,
+        pose: 'sit',
+        prop: 'tasbih',
+        nod: 0.55,
+      });
+
+      // Young reader holding a mushaf beside her mother
+      drawCharacter(ctx, {
+        role: 'girl-reader',
+        x: 1152,
+        y: groundY - 4,
+        scale: 0.86,
+        facing: -1,
+        t: t + 0.9,
+        pose: 'sit',
+        nod: 0.72,
+      });
+
+      // Father standing warmly behind with his Quran listening quietly
+      drawCharacter(ctx, {
+        role: 'father',
+        x: 1178,
+        y: groundY - 34,
+        scale: 0.92,
+        facing: -1,
+        t: t + 0.25,
+        prop: 'quran',
+        nod: 0.45,
+      });
       break;
     }
   }

@@ -477,7 +477,7 @@ function drawGardenHedgesAndFlowers(
 // Scene-specific custom backdrops (pre-rendered ONCE into offscreen canvas!)
 // ---------------------------------------------------------------------------
 export function buildStaticSceneBackdrop(
-  sceneIdx: number, // -1 for intro/outro sanctuary garden, 0..7 for chapters
+  sceneIdx: number, // -1 for intro/outro sanctuary garden, 0..8 for chapters
   w: number,
   h: number
 ): HTMLCanvasElement {
@@ -895,6 +895,133 @@ export function buildStaticSceneBackdrop(
     return off;
   }
 
+  if (sceneIdx === 8) {
+    // QURAN RECITATION: Candlelit Courtyard Mihrab Pavilion & Illuminated Carpet
+    drawStaticSky(ctx, w, h, '#06141b', '#0d2e2b', '#225947', w * 0.76, h * 0.44, 'rgba(252, 224, 155, 0.42)', true);
+
+    // Distant serene rolling garden hills & cypress silhouette
+    ctx.fillStyle = '#0e3429';
+    ctx.beginPath();
+    ctx.moveTo(0, h * 0.58);
+    ctx.quadraticCurveTo(w * 0.45, h * 0.47, w, h * 0.57);
+    ctx.lineTo(w, h);
+    ctx.lineTo(0, h);
+    ctx.closePath();
+    ctx.fill();
+
+    // Grand gold-trimmed mihrab archway framing warm lantern sanctuary
+    const ax = 988;
+    const ay = h * 0.68;
+    ctx.save();
+    const sanctGlow = ctx.createRadialGradient(ax, ay - 110, 20, ax, ay - 110, 210);
+    sanctGlow.addColorStop(0, 'rgba(252, 224, 155, 0.36)');
+    sanctGlow.addColorStop(0.55, 'rgba(52, 211, 153, 0.14)');
+    sanctGlow.addColorStop(1, 'rgba(252, 224, 155, 0)');
+    ctx.fillStyle = sanctGlow;
+    ctx.beginPath();
+    ctx.arc(ax, ay - 110, 210, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Outer emerald marble arch frame
+    ctx.fillStyle = '#123e31';
+    ctx.strokeStyle = 'rgba(223, 177, 91, 0.78)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(ax - 150, ay);
+    ctx.lineTo(ax - 150, ay - 135);
+    ctx.quadraticCurveTo(ax, ay - 240, ax + 150, ay - 135);
+    ctx.lineTo(ax + 150, ay);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner luminous pointed arch opening
+    const innerArch = ctx.createLinearGradient(ax, ay - 190, ax, ay);
+    innerArch.addColorStop(0, '#2a5942');
+    innerArch.addColorStop(0.55, '#174333');
+    innerArch.addColorStop(1, '#092219');
+    ctx.fillStyle = innerArch;
+    ctx.beginPath();
+    ctx.moveTo(ax - 106, ay);
+    ctx.lineTo(ax - 106, ay - 112);
+    ctx.quadraticCurveTo(ax, ay - 196, ax + 106, ay - 112);
+    ctx.lineTo(ax + 106, ay);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(252, 224, 155, 0.55)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // Subtle geometric lattice window glow inside the mihrab
+    ctx.strokeStyle = 'rgba(252, 224, 155, 0.28)';
+    ctx.lineWidth = 1.2;
+    for (let gy = ay - 140; gy < ay - 18; gy += 24) {
+      ctx.beginPath();
+      ctx.moveTo(ax - 76, gy);
+      ctx.lineTo(ax + 76, gy);
+      ctx.stroke();
+    }
+    for (let gx = ax - 60; gx <= ax + 60; gx += 30) {
+      ctx.beginPath();
+      ctx.moveTo(gx, ay - 148);
+      ctx.lineTo(gx, ay - 18);
+      ctx.stroke();
+    }
+
+    // Twin carved gilded columns flanking the arch
+    [-128, 128].forEach((offset) => {
+      ctx.fillStyle = '#d9b56c';
+      ctx.fillRect(ax + offset - 7, ay - 135, 14, 135);
+      ctx.fillStyle = '#fce8b0';
+      ctx.fillRect(ax + offset - 10, ay - 142, 20, 9);
+      ctx.fillRect(ax + offset - 11, ay - 10, 22, 10);
+    });
+    ctx.restore();
+
+    drawMinaret(ctx, 792, h * 0.63, 215, 17, '#164d3b', true);
+    drawDatePalmStatic(ctx, 1218, h * 0.7, 210, -24);
+    drawCypressStatic(ctx, 718, h * 0.68, 185, 28, '#0c3b2a', '#237555');
+
+    // Deep emerald courtyard lawn + marble walkway
+    const lawn = ctx.createLinearGradient(0, h * 0.66, 0, h);
+    lawn.addColorStop(0, '#165840');
+    lawn.addColorStop(1, '#061f16');
+    ctx.fillStyle = lawn;
+    ctx.fillRect(0, h * 0.66, w, h * 0.34);
+
+    // Ornate emerald & gold recitation carpet laid symmetrically in the courtyard
+    ctx.save();
+    ctx.translate(1010, h * 0.86);
+    ctx.fillStyle = '#0f4734';
+    ctx.beginPath();
+    ctx.moveTo(-195, 16);
+    ctx.lineTo(195, 16);
+    ctx.lineTo(148, -42);
+    ctx.lineTo(-148, -42);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#dfb15b';
+    ctx.lineWidth = 2.8;
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(252, 224, 155, 0.5)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-172, 8);
+    ctx.lineTo(172, 8);
+    ctx.lineTo(132, -34);
+    ctx.lineTo(-132, -34);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+
+    drawWalkway(ctx, w, h, '#cbb792', '#e8dbb9', '#b29d76');
+    drawPottedPlant(ctx, 816, h * 0.73, 0.9, '#fce09b');
+    drawPottedPlant(ctx, 1185, h * 0.74, 0.92, '#85e3b3');
+    drawGardenHedgesAndFlowers(ctx, ['#fce09b', '#f8f4ea', '#85e3b3']);
+    return off;
+  }
+
   if (sceneIdx === 0) {
     // CHAPTER 1: FAJR DAWN GARDEN with glowing sunrise Mosque Domes & Minarets
     drawStaticSky(ctx, w, h, '#0c2330', '#1c4d4a', '#558a6b', w * 0.75, h * 0.52, 'rgba(255, 214, 148, 0.48)', true);
@@ -1300,6 +1427,31 @@ export function drawAnimatedSceneOverlays(
       ctx.fillStyle = c.color;
       ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
       ctx.restore();
+    }
+  }
+
+  // SCENE 8 (Quran Recitation): Peaceful expanding golden recitation waves & warm floating motes
+  if (sceneIdx === 8) {
+    const cx = 988;
+    const cy = h * 0.54;
+    for (let ring = 0; ring < 3; ring++) {
+      const rp = (t * 0.34 + ring / 3) % 1;
+      ctx.save();
+      ctx.strokeStyle = `rgba(252, 224, 155, ${(1 - rp) * 0.42})`;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 28 + rp * 115, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    for (let m = 0; m < 8; m++) {
+      const mx = cx + Math.sin(t * 0.85 + m * 1.45) * 115;
+      const my = cy - 45 + Math.cos(t * 1.05 + m * 1.1) * 58;
+      const mr = 1.8 + (m % 3) * 0.7;
+      ctx.fillStyle = m % 2 === 0 ? 'rgba(252, 224, 155, 0.72)' : 'rgba(133, 227, 179, 0.65)';
+      ctx.beginPath();
+      ctx.arc(mx, my, mr, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 

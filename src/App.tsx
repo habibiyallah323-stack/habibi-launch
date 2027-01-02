@@ -19,6 +19,9 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 const AdminDashboardPage = lazy(() =>
   import('./components/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage }))
 );
+const VideoStudioPage = lazy(() =>
+  import('./components/VideoStudioPage').then((m) => ({ default: m.VideoStudioPage }))
+);
 const VipRewardModal = lazy(() =>
   import('./components/VipRewardModal').then((m) => ({ default: m.VipRewardModal }))
 );
@@ -67,6 +70,11 @@ function parseAdminHash(hash: string): { isAdmin: boolean; page: AdminPageId } {
   return { isAdmin: false, page: 'overview' };
 }
 
+function isVideoStudioHash(hash: string): boolean {
+  const clean = hash.toLowerCase();
+  return clean === '#video-studio' || clean === '#video-studio/';
+}
+
 interface AppContentProps {
   isSplashOpen: boolean;
   setIsSplashOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -90,6 +98,9 @@ function AppContent({ isSplashOpen, setIsSplashOpen }: AppContentProps) {
       ? parseAdminHash(window.location.hash)
       : { isAdmin: false, page: 'overview' as AdminPageId };
   const [isAdminView, setIsAdminView] = useState<boolean>(initialRoute.isAdmin);
+  const [isVideoStudioView, setIsVideoStudioView] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? isVideoStudioHash(window.location.hash) : false
+  );
   const [adminPage, setAdminPage] = useState<AdminPageId>(initialRoute.page);
   const [adminSession, setAdminSession] = useState<AdminSession | null>(null);
   const [appReleases, setAppReleases] = useState<AppReleasesMap>({ apk: null, aab: null });
@@ -189,16 +200,55 @@ function AppContent({ isSplashOpen, setIsSplashOpen }: AppContentProps) {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
-  // Discreet owner access via #admin hash or Ctrl+Shift+A / Cmd+Shift+A
+  const openVideoStudioPage = useCallback(() => {
+    setIsSplashOpen(false);
+    setIsAdminView(false);
+    setIsVideoStudioView(true);
+    if (window.location.hash.toLowerCase() !== '#video-studio') {
+      window.history.replaceState(
+        null,
+        '',
+        window.location.pathname + window.location.search + '#video-studio'
+      );
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [setIsSplashOpen]);
+
+  const exitVideoStudioPage = useCallback(() => {
+    setIsVideoStudioView(false);
+    if (isVideoStudioHash(window.location.hash)) {
+      window.history.replaceState(
+        null,
+        '',
+        window.location.pathname + window.location.search
+      );
+    }
+    setTimeout(() => {
+      const el = document.getElementById('cinematic-talk');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    }, 60);
+  }, []);
+
+  // Discreet owner access via #admin hash or Ctrl+Shift+A / Cmd+Shift+A, plus #video-studio route
   useEffect(() => {
     const syncHash = () => {
       const parsed = parseAdminHash(window.location.hash);
       if (parsed.isAdmin) {
         setIsSplashOpen(false);
+        setIsVideoStudioView(false);
         setAdminPage(parsed.page);
         setIsAdminView(true);
+      } else if (isVideoStudioHash(window.location.hash)) {
+        setIsSplashOpen(false);
+        setIsAdminView(false);
+        setIsVideoStudioView(true);
       } else {
         setIsAdminView(false);
+        setIsVideoStudioView(false);
       }
     };
     syncHash();
@@ -287,6 +337,21 @@ function AppContent({ isSplashOpen, setIsSplashOpen }: AppContentProps) {
     );
   }
 
+  // Dedicated Full-Page Story Video Studio (#video-studio)
+  if (isVideoStudioView) {
+    return (
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-[#04140e] text-[#f5f8f6] flex items-center justify-center text-sm font-medium">
+            Loading Story Video Studio…
+          </div>
+        }
+      >
+        <VideoStudioPage onExit={exitVideoStudioPage} />
+      </Suspense>
+    );
+  }
+
   return (
     <div
       className="min-h-screen font-body flex flex-col transition-colors duration-300 relative overflow-x-hidden"
@@ -369,6 +434,7 @@ function AppContent({ isSplashOpen, setIsSplashOpen }: AppContentProps) {
             onOpenLiveAppModal={() => setIsLiveAppModalOpen(true)}
             onOpenInquiryModal={handleOpenInquiry}
             onOpenSplash={handleReopenSplash}
+            onOpenVideoStudio={openVideoStudioPage}
           />
         </main>
 
@@ -431,7 +497,8 @@ const SPLASH_SEEN_SESSION_KEY = 'muslim_habibi_splash_seen';
 export default function App() {
   const [isSplashOpen, setIsSplashOpen] = useState<boolean>(() => {
     try {
-      if (window.location.hash.toLowerCase().startsWith('#admin')) return false;
+      const h = window.location.hash.toLowerCase();
+      if (h.startsWith('#admin') || h === '#video-studio' || h === '#video-studio/') return false;
       return sessionStorage.getItem(SPLASH_SEEN_SESSION_KEY) !== '1';
     } catch {
       return true;

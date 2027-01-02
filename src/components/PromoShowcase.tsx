@@ -42,6 +42,7 @@ interface PromoShowcaseProps {
   onOpenLiveAppModal: () => void;
   onOpenInquiryModal: (category?: string, tab?: 'send' | 'inbox') => void;
   onOpenSplash: () => void;
+  onOpenVideoStudio?: () => void;
 }
 
 const EASE_SETTLE: [number, number, number, number] = [0.16, 1, 0.3, 1];
@@ -118,6 +119,7 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
   onOpenVipModal,
   onOpenLiveAppModal,
   onOpenInquiryModal,
+  onOpenVideoStudio,
 }) => {
   const [previewDevice, setPreviewDevice] = useState<'mobile' | 'tablet' | 'desktop'>('mobile');
   const [iframeKey, setIframeKey] = useState<number>(0);
@@ -406,7 +408,7 @@ export const PromoShowcase: React.FC<PromoShowcaseProps> = ({
       </div>
 
       {/* 4. Spoken Story Tour */}
-      <CinematicTalkSection />
+      <CinematicTalkSection onOpenVideoStudio={onOpenVideoStudio} />
 
       {/* 5. Features & Benefits (Elegant Interactive Cards) */}
       <section id="highlights" className="py-20 sm:py-28 relative">

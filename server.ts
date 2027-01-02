@@ -1043,18 +1043,22 @@ app.post('/api/story/video/remux-mp4', (req: Request, res: Response) => {
         return;
       }
 
+      const rawFps = Number(req.query.fps);
+      const targetFps = rawFps === 24 || rawFps === 30 ? String(rawFps) : '24';
+
       const ff = spawn('ffmpeg', [
         '-y',
         '-fflags', '+genpts',
         '-i', inPath,
-        '-r', '30',
+        '-r', targetFps,
         '-vsync', 'cfr',
         '-c:v', 'libx264',
-        '-preset', 'veryfast',
-        '-crf', '21',
+        '-preset', 'ultrafast',
+        '-crf', '23',
+        '-threads', '0',
         '-pix_fmt', 'yuv420p',
         '-c:a', 'aac',
-        '-b:a', '160k',
+        '-b:a', '128k',
         '-ar', '48000',
         '-movflags', '+faststart',
         outPath,
@@ -1065,6 +1069,16 @@ app.post('/api/story/video/remux-mp4', (req: Request, res: Response) => {
         stderrTail = (stderrTail + d.toString()).slice(-400);
       });
 
+      const killIfAborted = () => {
+        if (!res.writableEnded && ff.exitCode === null) {
+          try {
+            ff.kill('SIGKILL');
+          } catch {}
+          cleanupFiles();
+        }
+      };
+      req.on('close', killIfAborted);
+
       ff.on('error', (err) => {
         console.error('[Video Remux Spawn Error]', err.message);
         cleanupFiles();
@@ -1074,6 +1088,7 @@ app.post('/api/story/video/remux-mp4', (req: Request, res: Response) => {
       });
 
       ff.on('close', (code) => {
+        req.off('close', killIfAborted);
         if (code !== 0 || !fs.existsSync(outPath)) {
           console.error('[Video Remux Failed]', code, stderrTail);
           cleanupFiles();
@@ -1084,7 +1099,10 @@ app.post('/api/story/video/remux-mp4', (req: Request, res: Response) => {
         }
 
         res.setHeader('Content-Type', 'video/mp4');
-        res.setHeader('Content-Disposition', 'attachment; filename="Muslim-Habibi-Story-1080p.mp4"');
+        res.setHeader(
+          'Content-Disposition',
+          `attachment; filename="Muslim-Habibi-Story-${targetFps === '30' ? '1080p' : '720p'}.mp4"`
+        );
         const readStream = fs.createReadStream(outPath);
         readStream.on('close', cleanupFiles);
         readStream.on('error', cleanupFiles);
